@@ -1,0 +1,33 @@
+# Render Blueprint: deploys Whim as a free web service.
+# In Render: New > Blueprint > pick your GitHub repo. Render reads this file and asks you for
+# the values marked "sync: false". Step-by-step in FREE-SETUP.md.
+services:
+  - type: web
+    name: whim
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: AUTO_APPROVE
+        value: "0"
+      - key: PHOTOS
+        value: "0"
+      # Render generates a random admin password for you. Find it in the service's Environment tab.
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      # Free Turso database (see FREE-SETUP.md step 2)
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      # Stripe (see FREE-SETUP.md steps 3 and 5). Start with test keys.
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false

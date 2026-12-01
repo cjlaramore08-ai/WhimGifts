@@ -1,0 +1,19 @@
+{
+  "name": "whim",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Whim: crowdfunding for wants, with a legend leaderboard",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/run.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "express": "^4.21.2",
+    "stripe": "^17.5.0"
+  }
+}
