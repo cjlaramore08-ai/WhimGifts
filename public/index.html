@@ -210,6 +210,7 @@ main:focus{outline:none}
 .moneynote{border:2px solid var(--ink);border-radius:12px;padding:14px 16px;margin:0 0 48px;background:var(--card);font-size:16px}
 .moneynote b{font-weight:700}
 .rep{display:inline-block;margin-top:10px;font-size:14px;color:var(--muted)}
+.item{display:inline-block;margin:2px 0 10px;font-size:14px;font-weight:700;color:var(--ink);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
 .legalnav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 0}
 .legalnav a{border:0;padding:2px 0;border-radius:0;text-decoration:underline;text-underline-offset:3px;font-weight:700;display:inline}
 footer a{color:var(--ink);font-weight:700}
@@ -376,6 +377,7 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
           <label for="sPrice">Price in dollars <small>Include tax and shipping</small><input type="number" id="sPrice" min="5" max="500000" step="1" inputmode="numeric" aria-required="true" placeholder="549"></label>
           <label for="sCat">Category<select id="sCat" class="fld"></select></label>
         </div>
+        <label for="sLink" id="sLinkLabel">Link to the item <small>A store or product page that shows the price. Starts with https://</small><input type="text" id="sLink" maxlength="300" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" aria-required="true" placeholder="https://www.example.com/the-thing"></label>
         <label for="sImg" id="sImgLabel">Photo <small>Optional. Shown on your listing. JPG, PNG or WebP.</small>
           <input type="file" id="sImg" accept="image/png,image/jpeg,image/webp">
         </label>
@@ -606,11 +608,28 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
         + '<div class="tile'+(hasImg?' has-img':'')+'" style="--bg:'+tone[0]+';--fg:'+tone[1]+'">'
         + (hasImg ? '<img class="pic" src="'+c.img+'" alt="'+esc(c.alt || ('Photo of the '+c.short+' this person wants'))+'"><span class="shade"></span>' : '')
         + '<span class="cat">'+esc(c.cat)+'</span><span class="name">'+esc(c.short)+'</span><span class="tag num">'+fmt(c.price)+'</span>'+(c.bought?'<span class="stamp">BOUGHT</span>':(done?'<span class="stamp">FUNDED</span>':''))+'</div>'
-        + '<div class="body"><h3>'+esc(c.title)+'</h3><div class="who">'+esc(c.wanter)+(c.city?' &middot; '+esc(c.city):'')+'</div><p class="story">'+esc(c.story)+'</p>'
+        + '<div class="body"><h3>'+esc(c.title)+'</h3><div class="who">'+esc(c.wanter)+(c.city?' &middot; '+esc(c.city):'')+'</div><p class="story">'+esc(c.story)+'</p>'+itemLink(c)
         + '<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="'+c.price+'" aria-valuenow="'+Math.min(r,c.price)+'" aria-label="Given toward '+esc(c.short)+'"><span class="'+(done?'done':'')+'" style="width:'+(pct(c)*100).toFixed(1)+'%"></span></div>'
         + '<div class="nums"><span><b>'+fmt(r)+'</b> of '+fmt(c.price)+'</span><span>'+n+(n===1?' backer':' backers')+'</span></div>'
         + '<button type="button" class="btn '+(done?'':'solid')+'" data-give="'+esc(c.id)+'"'+(done?' disabled':'')+'>'+(c.bought?'Bought and on its way':(done?'Fully funded':'Give to this want'))+'</button>'+(LIVE && BIZ.email ? '<a class="rep" href="mailto:'+esc(BIZ.email)+'?subject='+encodeURIComponent('Report listing '+c.id)+'">Report this listing<span class="sr">: '+esc(c.short)+'</span></a>' : '')+'</div></article>';
     }).join('');
+  }
+
+  function cleanLink(v){
+    v = String(v||'').trim();
+    if (!v || v.length > 300 || /\s/.test(v)) return '';
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) v = 'https://' + v;
+    var u; try { u = new URL(v); } catch(e){ return ''; }
+    if (u.protocol !== 'https:' || u.username || u.password || u.port) return '';
+    var h = u.hostname.toLowerCase();
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h) || /^\d+(\.\d+){3}$/.test(h)) return '';
+    u.hash = '';
+    return u.href.length <= 500 ? u.href : '';
+  }
+  function itemLink(c){
+    var u = cleanLink(c.link); if (!u) return '';
+    var h = new URL(u).hostname.replace(/^www\./, '');
+    return '<a class="item" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer nofollow ugc">See the item on '+esc(h)+'<span class="sr"> (opens in a new tab): '+esc(c.short)+'</span></a>';
   }
 
   function renderBoard(d){
@@ -810,6 +829,9 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
     if (!short){ fail('Enter the want, in a few words.', 'sShort'); return; }
     if (!(price >= 5 && price <= 500000)){ fail('Enter a price between $5 and $500,000.', 'sPrice'); return; }
     if (!story){ fail('Write a short pitch.', 'sStory'); return; }
+    var linkRaw = document.getElementById('sLink').value.trim(), link = cleanLink(linkRaw);
+    if (!linkRaw){ fail('Add a link to the item on a store or product page. It shows people the price is real.', 'sLink'); return; }
+    if (linkRaw && !link){ fail('That link does not look right. Paste the full address of the product page, starting with https://', 'sLink'); return; }
     var contact = document.getElementById('sContact').value.trim(), ship = document.getElementById('sShip').value.trim();
     if (LIVE && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact)){ fail('Enter an email address we can reach you at.', 'sContact'); return; }
     if (LIVE && ship.length < 10){ fail('Enter the address where we should send your want.', 'sShip'); return; }
@@ -819,7 +841,7 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
     var tone = Math.floor(Math.random()*TONES.length);
     if (LIVE){
       go_.disabled = true;
-      fetch('/api/wants', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({name:name, city:city, short:short, price:price, cat:cat, story:story, tone:tone, image:pendingImg, alt:(document.getElementById('sAlt').value||'').trim(), contact:contact, ship:ship, agree:true})})
+      fetch('/api/wants', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({name:name, city:city, short:short, price:price, cat:cat, story:story, tone:tone, image:pendingImg, alt:(document.getElementById('sAlt').value||'').trim(), link:link, contact:contact, ship:ship, agree:true})})
         .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
         .then(function(x){
           go_.disabled = false;
@@ -832,7 +854,7 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
       return;
     }
     var id = 'u' + Date.now();
-    extras.campaigns.push({id:id, short:short, price:price, cat:cat, tone:tone, wanter:name, city:city, title:'I want a '+short, story:story, img: pendingImg, t:Date.now()});
+    extras.campaigns.push({id:id, short:short, price:price, cat:cat, tone:tone, wanter:name, city:city, title:'I want a '+short, story:story, img: pendingImg, link:link, t:Date.now()});
     save(); state.cat = 'All'; state.sort = 'new'; document.getElementById('sort').value = 'new';
     renderAll(); form.reset(); clearImg(); go('c-'+id);
   });
@@ -859,7 +881,7 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
   function loadRemote(first){
     return fetch('/api/state', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){
       var sig = JSON.stringify(j); if (sig === lastSig && !first) return; lastSig = sig;
-      remote.campaigns = (j.wants||[]).map(function(w){ return {id:w.id, short:w.short, price:w.price, cat:w.cat, tone:w.tone, wanter:w.wanter, city:w.city, title:w.title, story:w.story, img:w.img, alt:w.alt||'', t:w.created, bought:!!w.bought}; });
+      remote.campaigns = (j.wants||[]).map(function(w){ return {id:w.id, short:w.short, price:w.price, cat:w.cat, tone:w.tone, wanter:w.wanter, city:w.city, title:w.title, story:w.story, img:w.img, alt:w.alt||'', link:w.link||'', t:w.created, bought:!!w.bought}; });
       remote.gifts = (j.gifts||[]).map(function(g){ return {id:g.id, patron:g.patron, cid:g.wantId, amount:g.amount, note:g.note||'', t:g.created, anon:!!g.anon}; });
       var fresh = [];
       if (seen === null){ seen = {}; } else { remote.gifts.forEach(function(g){ if (!seen[g.id]) fresh.push(g); }); }
