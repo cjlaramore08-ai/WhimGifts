@@ -3,12 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Whim</title>
+<title>Whim: fund the things nobody needs</title>
+<meta name="description" content="Whim is a site where people chip in toward things other people want. Post a want or give from $1.">
 <!--WHIM_CONFIG-->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=DM+Mono:wght@500&family=DM+Sans:wght@400;500;700&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
 <style>
+/* Fonts are hosted on this site (SIL Open Font License, see /fonts/LICENSES.txt). No request goes to Google. */
+@font-face{font-family:"Bricolage Grotesque";font-style:normal;font-weight:500;font-display:swap;src:url(/fonts/bricolage-grotesque-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Bricolage Grotesque";font-style:normal;font-weight:800;font-display:swap;src:url(/fonts/bricolage-grotesque-latin-800-normal.woff2) format("woff2")}
+@font-face{font-family:"DM Sans";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/dm-sans-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"DM Sans";font-style:normal;font-weight:500;font-display:swap;src:url(/fonts/dm-sans-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"DM Sans";font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/dm-sans-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"DM Mono";font-style:normal;font-weight:500;font-display:swap;src:url(/fonts/dm-mono-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Instrument Serif";font-style:italic;font-weight:400;font-display:swap;src:url(/fonts/instrument-serif-latin-400-italic.woff2) format("woff2")}
 :root{
   /* Layout idea: banknote-green paper, price-tag stickers on every want, a dark-green leaderboard with a real podium. */
   --paper:#EBF2E3;
@@ -18,7 +24,7 @@
   --gold:#F6B800;
   --silver:#C7D2CA;
   --bronze:#D9894B;
-  --stamp:#E5432A;
+  --stamp:#C23019;
   --muted:#4B6657;
   --line:rgba(13,42,31,.16);
   --display:"Bricolage Grotesque","Arial Black",system-ui,sans-serif;
@@ -79,7 +85,7 @@ nav a:hover,.btn:hover{background:var(--gold);transform:translateY(-1px)}
 .meter dt{font-size:13px;opacity:.7}
 .meter dd{margin:0;font-family:var(--display);font-weight:800;font-size:28px}
 
-.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding-bottom:56px}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding-bottom:32px}
 .how div{border-top:3px solid var(--ink);padding-top:12px}
 .how .n{font-family:var(--mono);font-size:13px;color:var(--stamp)}
 .how h3{font-size:22px;margin:2px 0 4px;letter-spacing:-.02em}
@@ -88,6 +94,7 @@ nav a:hover,.btn:hover{background:var(--gold);transform:translateY(-1px)}
 .sec-head{display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
 .sec-head h2{font-size:clamp(34px,5vw,56px);font-weight:800;letter-spacing:-.04em;line-height:1}
 .sec-head h2 em{font-family:var(--serif);font-weight:400;color:var(--stamp)}
+.board .sec-head h2 em{color:#FF9A86}
 .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .chip{border:2px solid var(--ink);background:transparent;border-radius:999px;padding:5px 14px;font-weight:500;font-size:15px}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
@@ -134,8 +141,8 @@ select.sort{border:2px solid var(--ink);background:var(--card);border-radius:999
 .tab .lead{font-size:14px;margin-top:8px;overflow-wrap:anywhere}
 .tab .lead b{color:var(--gold)}
 .tab:hover{border-color:var(--gold)}
-.tab[aria-selected="true"]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
-.tab[aria-selected="true"] .lead b{color:var(--stamp)}
+.tab[aria-pressed="true"]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.tab[aria-pressed="true"] .lead b{color:var(--stamp)}
 .lbgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:44px;align-items:start}
 .podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end;margin-bottom:22px}
 .slot{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}
@@ -179,7 +186,7 @@ select.sort{border:2px solid var(--ink);background:var(--card);border-radius:999
 form.f{display:grid;gap:14px;background:var(--card);border:2px solid var(--ink);border-radius:20px;padding:22px}
 label{display:grid;gap:4px;font-weight:700;font-size:15px}
 label small{font-weight:400;color:var(--muted)}
-input[type=text],input[type=number],select.fld,textarea{width:100%;border:2px solid var(--ink);background:#fff;border-radius:12px;padding:10px 12px;font-weight:400}
+input[type=text],input[type=email],input[type=number],select.fld,textarea{width:100%;border:2px solid var(--ink);background:#fff;border-radius:12px;padding:10px 12px;font-weight:400}
 input[type=file]{width:100%;border:2px dashed var(--ink);background:#fff;border-radius:12px;padding:10px 12px;font-weight:400;font-size:15px}
 textarea{resize:vertical;min-height:84px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -188,6 +195,17 @@ textarea{resize:vertical;min-height:84px}
 .err{color:var(--stamp);font-size:14px;min-height:1.2em}
 .ok{color:var(--bill);font-weight:700;font-size:15px}
 
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.skip{position:absolute;left:8px;top:-80px;z-index:200;background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;font-weight:700}
+.skip:focus{top:8px}
+main:focus{outline:none}
+.moneynote{border:2px solid var(--ink);border-radius:12px;padding:14px 16px;margin:0 0 48px;background:var(--card);font-size:16px}
+.moneynote b{font-weight:700}
+.rep{display:inline-block;margin-top:10px;font-size:14px;color:var(--muted)}
+.legalnav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 0}
+.legalnav a{border:0;padding:2px 0;border-radius:0;text-decoration:underline;text-underline-offset:3px;font-weight:700;display:inline}
+footer a{color:var(--ink);font-weight:700}
+footer p{margin:6px 0}
 footer{border-top:2px solid var(--ink);padding:24px 0 40px;font-size:14px;color:var(--muted)}
 .ad{background:var(--card);border-top:2px solid var(--ink);padding:14px 20px 28px;text-align:center}
 .ad .lbl{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
@@ -198,8 +216,8 @@ footer{border-top:2px solid var(--ink);padding:24px 0 40px;font-size:14px;color:
 .toast.out{animation:tout .3s ease-in forwards}
 .toast .amt{font-family:var(--display);font-weight:800;font-size:26px;letter-spacing:-.03em;color:var(--gold);line-height:1}
 .toast .txt{font-size:14px;line-height:1.3;min-width:0;overflow-wrap:anywhere}
-.toast .live{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--stamp);margin-bottom:2px}
-.toast .live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--stamp);margin-right:6px;animation:pulse 1.2s infinite}
+.toast .live{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:#FF9A86;margin-bottom:2px}
+.toast .live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#FF9A86;margin-right:6px;animation:pulse 1.2s infinite}
 .toast .note{display:block;font-family:var(--serif);font-style:italic;font-size:16px;opacity:.85}
 @keyframes tin{from{transform:translateX(120%);opacity:0}to{transform:none;opacity:1}}
 @keyframes tout{to{transform:translateX(120%);opacity:0}}
@@ -249,8 +267,9 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to main content</a>
 
-<div class="vip" id="vip" aria-label="Legends who have given over $1,000" hidden></div>
+<div class="vip" id="vip" role="region" aria-label="Legends who have given over $1,000" hidden></div>
 <div class="proto" id="proto"><b>Preview.</b> This is a demo: pledges are simulated and no money moves. The wants, people, gifts and live pop-ups are sample data.</div>
 
 <div class="wrap">
@@ -262,6 +281,9 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
       <a href="#start" data-go="start">Start a want</a>
     </nav>
   </header>
+</div>
+<main id="main" tabindex="-1">
+<div class="wrap">
 
   <section class="hero">
     <div>
@@ -277,26 +299,28 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
       <div class="lab">Given so far</div>
       <div class="big num" id="mTotal">$0</div>
       <dl>
-        <div><dt>Wants granted</dt><dd id="mGranted">0</dd></div>
+        <div><dt>Wants fully funded</dt><dd id="mGranted">0</dd></div>
         <div><dt>Legends ranked</dt><dd id="mLegends">0</dd></div>
       </dl>
     </aside>
   </section>
 
-  <section class="how" aria-label="How it works">
+  <section class="how" aria-labelledby="howH">
+    <h2 class="sr" id="howH">How it works</h2>
     <div><span class="n">01</span><h3>Post a want</h3><p id="how1">Add a photo, a price and your pitch. Honesty about it being a want is encouraged.</p></div>
-    <div><span class="n">02</span><h3>A legend gives</h3><p>Give $1, $5 or $10, or grant the whole thing in one go. Add a note if you want the credit.</p></div>
+    <div><span class="n">02</span><h3>A legend gives</h3><p>Give $1, $5 or $10, or fund the whole thing in one go. Add a note if you want the credit.</p></div>
     <div><span class="n">03</span><h3>Climb the board</h3><p>Every named gift adds to your total. Pass $1,000 and your name goes across the top of the whole site. Give anonymously and you skip the ranking.</p></div>
   </section>
+  <p class="moneynote" id="moneyNote" hidden><b>How the money works.</b> Gifts are paid to Whim, not to the person with the want. When a want is fully funded, Whim buys the item and ships it to them. Whim is not a charity and gifts are not tax-deductible. See the <a href="/refunds">Refund Policy</a>.</p>
 
   <section id="wants" aria-labelledby="wantsH">
     <div class="sec-head">
       <h2 id="wantsH">Open <em>wants</em></h2>
       <div class="tools">
         <div class="tools" id="cats" role="group" aria-label="Filter by category"></div>
-        <label for="sort" style="display:block"><span style="position:absolute;left:-9999px">Sort</span>
+        <label for="sort" style="display:block"><span class="sr">Sort wants by</span>
           <select id="sort" class="sort">
-            <option value="close">Closest to granted</option>
+            <option value="close">Closest to fully funded</option>
             <option value="funded">Most given</option>
             <option value="big">Biggest price</option>
             <option value="new">Newest</option>
@@ -312,9 +336,9 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
   <div class="wrap">
     <div class="sec-head"><h2 id="boardH">The <em>legend</em> board</h2></div>
     <p class="sub">Two ways to be a legend: give the most, or help the most people. Anonymous gifts count toward wants but not toward either board.</p>
-    <div class="tabs" id="tabs" role="tablist" aria-label="Leaderboards"></div>
+    <div class="tabs" id="tabs" role="group" aria-label="Choose a leaderboard"></div>
     <div class="lbgrid">
-      <div id="lbPanel" role="tabpanel">
+      <div id="lbPanel">
         <div class="podium" id="podium"></div>
         <ol class="rows" id="rows"></ol>
       </div>
@@ -323,7 +347,7 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
         <ul id="feed"></ul>
       </div>
     </div>
-    <div class="tiers" aria-label="Tiers"><span>Rookie: under $500</span><span>Hero: $500</span><span>Baller: $2,500</span><span>Mogul: $10,000</span><span>GOAT: $25,000</span><span>$1,000 and up: pinned across the top of the site</span></div>
+    <div class="tiers" role="group" aria-label="Leaderboard tiers"><span>Rookie: under $500</span><span>Hero: $500</span><span>Baller: $2,500</span><span>Mogul: $10,000</span><span>GOAT: $25,000</span><span>$1,000 and up: pinned across the top of the site</span></div>
   </div>
 </section>
 
@@ -336,23 +360,29 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
       </div>
       <form class="f" id="startForm" novalidate>
         <div class="two">
-          <label for="sName">Your first name and initial<input type="text" id="sName" maxlength="24" autocomplete="off" placeholder="Jordan P."></label>
-          <label for="sCity">City<input type="text" id="sCity" maxlength="30" autocomplete="off" placeholder="Austin, TX"></label>
+          <label for="sName">Your first name and initial<input type="text" id="sName" maxlength="24" autocomplete="name" aria-required="true" placeholder="Jordan P."></label>
+          <label for="sCity">City <small>Optional</small><input type="text" id="sCity" maxlength="30" autocomplete="address-level2" placeholder="Austin, TX"></label>
         </div>
-        <label for="sShort">The want, in a few words<input type="text" id="sShort" maxlength="22" autocomplete="off" placeholder="Steam Deck"></label>
+        <label for="sShort">The want, in a few words<input type="text" id="sShort" maxlength="22" autocomplete="off" aria-required="true" placeholder="Steam Deck"></label>
         <div class="two">
-          <label for="sPrice">Price in dollars<input type="number" id="sPrice" min="5" max="500000" step="1" inputmode="numeric" placeholder="549"></label>
+          <label for="sPrice">Price in dollars <small>Include tax and shipping</small><input type="number" id="sPrice" min="5" max="500000" step="1" inputmode="numeric" aria-required="true" placeholder="549"></label>
           <label for="sCat">Category<select id="sCat" class="fld"></select></label>
         </div>
         <label for="sImg" id="sImgLabel">Photo <small>Optional. Shown on your listing. JPG, PNG or WebP.</small>
           <input type="file" id="sImg" accept="image/png,image/jpeg,image/webp">
         </label>
+        <label for="sAlt" id="sAltLabel" hidden>Describe your photo <small>Optional. Helps people who use screen readers.</small><input type="text" id="sAlt" maxlength="120" autocomplete="off"></label>
         <div class="prev" id="sPrev" hidden>
           <img id="sPrevImg" alt="Preview of your photo">
           <button type="button" class="btn" id="sPrevRm">Remove photo</button>
         </div>
-        <label for="sStory">Your pitch <small>Why you, and why now?</small><textarea id="sStory" maxlength="220" placeholder="I have a long train commute and a lot of unfinished games."></textarea></label>
-        <label class="check" for="sAge"><input type="checkbox" id="sAge"><span>I am 18 or older.</span></label>
+        <label for="sStory">Your pitch <small>Why you, and why now?</small><textarea id="sStory" maxlength="220" aria-required="true" placeholder="I have a long train commute and a lot of unfinished games."></textarea></label>
+        <div id="sPrivate" hidden>
+          <label for="sContact">Your email <small>Private. Never shown on the site.</small><input type="email" id="sContact" maxlength="80" autocomplete="email" aria-required="true" placeholder="you@example.com"></label>
+          <label for="sShip">Shipping address <small>Private. Only used if your want gets fully funded, so we can buy it and send it to you.</small><textarea id="sShip" maxlength="200" autocomplete="street-address" aria-required="true" placeholder="Name, street, city, state, ZIP"></textarea></label>
+        </div>
+        <label class="check" for="sAge"><input type="checkbox" id="sAge" aria-required="true"><span>I am 18 or older.</span></label>
+        <label class="check" for="sAgree" id="sAgreeL" hidden><input type="checkbox" id="sAgree" aria-required="true"><span>I agree to the <a href="/terms" target="_blank" rel="noopener">Terms<span class="sr"> (opens in a new tab)</span></a> and have read the <a href="/privacy" target="_blank" rel="noopener">Privacy Policy<span class="sr"> (opens in a new tab)</span></a>. I understand Whim will use my email and address to contact me and to buy and ship my want.</span></label>
         <div class="err" id="sErr" role="alert"></div>
         <div class="ok" id="sOk" role="status"></div>
         <button class="btn hot" type="submit" id="sGo">Post my want</button>
@@ -360,11 +390,18 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
     </div>
   </section>
 </div>
+</main>
 
 <footer>
-  <div class="wrap" id="footTxt">Whim is a demo of a wants-only crowdfunding site. Pledges are simulated and saved only in this browser.</div>
+  <div class="wrap">
+    <p id="footTxt">Whim is a demo of a wants-only crowdfunding site. Pledges are simulated and saved only in this browser.</p>
+    <nav class="legalnav" id="legalNav" aria-label="Legal" hidden>
+      <a href="/privacy">Privacy Policy</a><a href="/terms">Terms</a><a href="/refunds">Refund Policy</a><a href="/cookies">Cookie Policy</a><a href="#" id="reportLink">Report a listing</a>
+    </nav>
+    <p id="bizTxt"></p>
+  </div>
 </footer>
-<aside class="ad" aria-label="Advertisement">
+<aside class="ad" id="adBox" aria-label="Advertisement">
   <span class="lbl">Advertisement</span>
   <div class="slot-ad" id="adSlot">Ad space 728 &times; 90</div>
 </aside>
@@ -377,6 +414,7 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
   var CFG = window.WHIM_CONFIG || {};
   var LIVE = CFG.mode === 'live';
   var PROVIDER = CFG.provider || 'Stripe';
+  var BIZ = CFG.business || {};
 
   var fmt = function(n){ return '$' + Math.round(n).toLocaleString('en-US'); };
   var fmtC = function(c){ return '$' + (c/100).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}); };
@@ -388,7 +426,7 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
   }
   var esc = function(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
   var IMG_OK = /^(\/uploads\/[a-z0-9-]+\.jpg|data:image\/jpeg;base64,[A-Za-z0-9+\/=]+)$/;
-  var TONES = [['#F6B800','#0D2A1F'],['#E5432A','#FFF3E0'],['#17583F','#F6E9B7'],['#BFD8F2','#0D2A1F'],['#F2B8C6','#0D2A1F'],['#0D2A1F','#F6B800']];
+  var TONES = [['#F6B800','#0D2A1F'],['#C23019','#FFF3E0'],['#17583F','#F6E9B7'],['#BFD8F2','#0D2A1F'],['#F2B8C6','#0D2A1F'],['#0D2A1F','#F6B800']];
   var CATS = ['Gaming','Wheels','Travel','Home','Style','Music','Outdoors','Audio','Other'];
   var STORE = 'whim-v2';
 
@@ -458,8 +496,9 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
   var sim = [];
   var remote = {campaigns:[], gifts:[]};
   var extras = {campaigns:[], gifts:[], name:''};
-  try { var raw = localStorage.getItem(STORE); if (raw) { var pr = JSON.parse(raw); if (pr && pr.campaigns && pr.gifts) extras = pr; } } catch(e){}
-  function save(){ try { localStorage.setItem(STORE, JSON.stringify(extras)); } catch(e){} }
+  /* Live mode stores nothing in the browser. localStorage is used only by the demo. */
+  if (!LIVE) try { var raw = localStorage.getItem(STORE); if (raw) { var pr = JSON.parse(raw); if (pr && pr.campaigns && pr.gifts) extras = pr; } } catch(e){}
+  function save(){ if (LIVE) return; try { localStorage.setItem(STORE, JSON.stringify(extras)); } catch(e){} }
 
   function allCampaigns(){
     if (LIVE) return remote.campaigns;
@@ -548,12 +587,12 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
       var hasImg = c.img && IMG_OK.test(c.img);
       return '<article class="card" id="c-'+esc(c.id)+'">'
         + '<div class="tile'+(hasImg?' has-img':'')+'" style="--bg:'+tone[0]+';--fg:'+tone[1]+'">'
-        + (hasImg ? '<img class="pic" src="'+c.img+'" alt="'+esc(c.short)+'"><span class="shade"></span>' : '')
-        + '<span class="cat">'+esc(c.cat)+'</span><span class="name">'+esc(c.short)+'</span><span class="tag num">'+fmt(c.price)+'</span>'+(done?'<span class="stamp">GRANTED</span>':'')+'</div>'
+        + (hasImg ? '<img class="pic" src="'+c.img+'" alt="'+esc(c.alt || ('Photo of the '+c.short+' this person wants'))+'"><span class="shade"></span>' : '')
+        + '<span class="cat">'+esc(c.cat)+'</span><span class="name">'+esc(c.short)+'</span><span class="tag num">'+fmt(c.price)+'</span>'+(c.bought?'<span class="stamp">BOUGHT</span>':(done?'<span class="stamp">FUNDED</span>':''))+'</div>'
         + '<div class="body"><h3>'+esc(c.title)+'</h3><div class="who">'+esc(c.wanter)+(c.city?' &middot; '+esc(c.city):'')+'</div><p class="story">'+esc(c.story)+'</p>'
         + '<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="'+c.price+'" aria-valuenow="'+Math.min(r,c.price)+'" aria-label="Given toward '+esc(c.short)+'"><span class="'+(done?'done':'')+'" style="width:'+(pct(c)*100).toFixed(1)+'%"></span></div>'
         + '<div class="nums"><span><b>'+fmt(r)+'</b> of '+fmt(c.price)+'</span><span>'+n+(n===1?' backer':' backers')+'</span></div>'
-        + '<button type="button" class="btn '+(done?'':'solid')+'" data-give="'+esc(c.id)+'"'+(done?' disabled':'')+'>'+(done?'Fully granted':'Give to this want')+'</button></div></article>';
+        + '<button type="button" class="btn '+(done?'':'solid')+'" data-give="'+esc(c.id)+'"'+(done?' disabled':'')+'>'+(c.bought?'Bought and on its way':(done?'Fully funded':'Give to this want'))+'</button>'+(LIVE && BIZ.email ? '<a class="rep" href="mailto:'+esc(BIZ.email)+'?subject='+encodeURIComponent('Report listing '+c.id)+'">Report this listing<span class="sr">: '+esc(c.short)+'</span></a>' : '')+'</div></article>';
     }).join('');
   }
 
@@ -562,8 +601,8 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
     var giveTop = d.ranked[0], helpTop = d.helpers[0];
     var plural = function(n){ return n + (n===1 ? ' person' : ' people'); };
     document.getElementById('tabs').innerHTML =
-      '<button type="button" role="tab" class="tab" id="tabGive" aria-controls="lbPanel" data-board="give" aria-selected="'+(state.board==='give')+'"><span class="tl">Biggest givers</span><span class="tm">Ranked by total given</span><span class="lead">'+(giveTop?'Leading: <b>'+esc(giveTop.name)+'</b> '+fmt(giveTop.total):'No one yet')+'</span></button>'
-      + '<button type="button" role="tab" class="tab" id="tabHelp" aria-controls="lbPanel" data-board="help" aria-selected="'+(state.board==='help')+'"><span class="tl">Most generous</span><span class="tm">Ranked by people helped</span><span class="lead">'+(helpTop?'Leading: <b>'+esc(helpTop.name)+'</b> '+plural(helpTop.helped):'No one yet')+'</span></button>';
+      '<button type="button" class="tab" id="tabGive" data-board="give" aria-pressed="'+(state.board==='give')+'"><span class="tl">Biggest givers</span><span class="tm">Ranked by total given</span><span class="lead">'+(giveTop?'Leading: <b>'+esc(giveTop.name)+'</b> '+fmt(giveTop.total):'No one yet')+'</span></button>'
+      + '<button type="button" class="tab" id="tabHelp" data-board="help" aria-pressed="'+(state.board==='help')+'"><span class="tl">Most generous</span><span class="tm">Ranked by people helped</span><span class="lead">'+(helpTop?'Leading: <b>'+esc(helpTop.name)+'</b> '+plural(helpTop.helped):'No one yet')+'</span></button>';
 
     var give = state.board === 'give', list = give ? d.ranked : d.helpers;
     var val = function(p){ return give ? fmt(p.total) : plural(p.helped); };
@@ -592,7 +631,19 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
     }).join('') : '<li class="none">Gifts will show up here as they come in.</li>';
   }
 
-  function renderAll(){ var d = compute(); renderVip(d); renderWishes(d); renderMeter(d); renderCats(d); renderGrid(d); renderBoard(d); return d; }
+  /* Re-rendering replaces buttons; put keyboard focus back on the same one so tabbing is not reset. */
+  function focusKey(el){
+    if (!el || el === document.body || !el.dataset) return null;
+    if (el.id) return '#' + (window.CSS && CSS.escape ? CSS.escape(el.id) : el.id);
+    var k = ['give','cat','board','go'].filter(function(n){ return el.dataset[n] != null; })[0];
+    return k ? '[data-' + k + '="' + String(el.dataset[k]).replace(/["\\]/g, '') + '"]' : null;
+  }
+  function keepFocus(fn){
+    var sel = focusKey(document.activeElement), r = fn();
+    if (sel){ try { var n = document.querySelector(sel); if (n && n !== document.activeElement) n.focus({preventScroll:true}); } catch(e){} }
+    return r;
+  }
+  function renderAll(){ return keepFocus(function(){ var d = compute(); renderVip(d); renderWishes(d); renderMeter(d); renderCats(d); renderGrid(d); renderBoard(d); return d; }); }
 
   /* toasts */
   var toasts = document.getElementById('toasts');
@@ -627,23 +678,24 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
     }
     function btnText(){ return LIVE ? 'Pay ' + fmtC(Math.round(amount*100) + feeFor(amount)) : 'Give ' + fmt(amount); }
     function draw(){
-      dbody.innerHTML = '<div><h3 id="dlgTitle">Give to '+esc(c.wanter)+'&rsquo;s '+esc(c.short)+'</h3><p class="rem num">'+fmt(rem)+' left to grant</p></div>'
+      dbody.innerHTML = '<div><h3 id="dlgTitle">Give to '+esc(c.wanter)+'&rsquo;s '+esc(c.short)+'</h3><p class="rem num">'+fmt(rem)+' left to fund</p></div>'
         + '<div class="amts" role="group" aria-label="Amount">'
         + presets.map(function(p){ return '<button type="button" class="chip num" data-amt="'+p+'" aria-pressed="'+(amount===p)+'"'+(p>rem?' disabled':'')+'>'+fmt(p)+'</button>'; }).join('')
-        + '<button type="button" class="chip num" data-amt="'+rem+'" aria-pressed="'+(amount===rem && presets.indexOf(rem)<0)+'">Grant it all: '+fmt(rem)+'</button></div>'
+        + '<button type="button" class="chip num" data-amt="'+rem+'" aria-pressed="'+(amount===rem && presets.indexOf(rem)<0)+'">Fund the rest: '+fmt(rem)+'</button></div>'
         + '<label for="gCustom">Or enter an amount<input type="number" id="gCustom" min="1" max="'+rem+'" step="1" inputmode="numeric" value="'+(amount||'')+'"></label>'
         + '<div class="feeline" id="gFee">'+feeHtml()+'</div>'
-        + '<label for="gName">Your name on the board<input type="text" id="gName" maxlength="28" autocomplete="off" placeholder="Name or handle" value="'+esc(extras.name||'')+'"></label>'
+        + '<label for="gName">Your name on the board<input type="text" id="gName" maxlength="28" autocomplete="nickname" aria-required="true" placeholder="Name or handle" value="'+esc(extras.name||'')+'"></label>'
         + '<label class="check" for="gAnon"><input type="checkbox" id="gAnon"><span>Give anonymously. I will not be ranked.</span></label>'
         + '<label for="gNote">A note for them <small>Optional, 80 characters</small><input type="text" id="gNote" maxlength="80" autocomplete="off"></label>'
         + '<div class="pay" id="paySlot">'+(LIVE
-            ? '<b>Payment</b>You will pay by card on a secure '+esc(PROVIDER)+' page. The processing fee is added so the full gift reaches the want. You must be 18 or older to give.'
+            ? '<b>Payment</b>You will pay by card on a page hosted by '+esc(PROVIDER)+'. The card processing fee is added to your total, so the full gift amount goes toward the want. Your gift is paid to Whim, not to '+esc(c.wanter)+'. When the want is fully funded, Whim buys the item and ships it to them. Whim is not a charity and gifts are not tax-deductible.'
             : '<b>Payment (demo)</b>The real checkout from a payment provider such as '+esc(PROVIDER)+' goes here. In this demo, nothing is charged.')+'</div>'
+        + (LIVE ? '<label class="check" for="gAgree"><input type="checkbox" id="gAgree" aria-required="true"><span>I am 18 or older. I agree to the <a href="/terms" target="_blank" rel="noopener">Terms<span class="sr"> (opens in a new tab)</span></a> and <a href="/refunds" target="_blank" rel="noopener">Refund Policy<span class="sr"> (opens in a new tab)</span></a>, and I have read the <a href="/privacy" target="_blank" rel="noopener">Privacy Policy<span class="sr"> (opens in a new tab)</span></a>.</span></label>' : '')
         + '<div class="err" id="gErr" role="alert"></div>'
         + '<div class="row"><button type="button" class="btn" id="gCancel">Cancel</button><button type="button" class="btn hot" id="gGo">'+btnText()+'</button></div>';
     }
     draw();
-    function setAmt(v){ amount = Math.max(0, Math.min(rem, Math.floor(Number(v)||0))); var name = (document.getElementById('gName')||{}).value, an = (document.getElementById('gAnon')||{}).checked, note = (document.getElementById('gNote')||{}).value; draw(); document.getElementById('gName').value = name||''; document.getElementById('gAnon').checked = !!an; document.getElementById('gNote').value = note||''; }
+    function setAmt(v){ amount = Math.max(0, Math.min(rem, Math.floor(Number(v)||0))); var name = (document.getElementById('gName')||{}).value, an = (document.getElementById('gAnon')||{}).checked, note = (document.getElementById('gNote')||{}).value, ag = (document.getElementById('gAgree')||{}).checked; draw(); document.getElementById('gName').value = name||''; document.getElementById('gAnon').checked = !!an; document.getElementById('gNote').value = note||''; var agEl = document.getElementById('gAgree'); if (agEl) agEl.checked = !!ag; }
     dbody.onclick = function(e){
       var b = e.target.closest('button'); if (!b) return;
       if (b.dataset.amt){ setAmt(b.dataset.amt); }
@@ -661,12 +713,14 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
     };
     function submit(btn){
       var err = document.getElementById('gErr'), anon = document.getElementById('gAnon').checked, name = document.getElementById('gName').value.trim(), note = document.getElementById('gNote').value.trim();
-      if (amount < 1){ err.textContent = 'Enter an amount of at least $1.'; return; }
-      if (!anon && !name){ err.textContent = 'Add a name for the board, or tick anonymous.'; return; }
-      if (!anon){ extras.name = name; save(); }
+      if (amount < 1){ err.textContent = 'Enter an amount of at least $1.'; document.getElementById('gCustom').focus(); return; }
+      if (!anon && !name){ err.textContent = 'Add a name for the board, or tick anonymous.'; document.getElementById('gName').focus(); return; }
+      var agreeEl = document.getElementById('gAgree');
+      if (LIVE && !(agreeEl && agreeEl.checked)){ err.textContent = 'Please tick the box to confirm you are 18 or older and agree to the terms.'; if (agreeEl) agreeEl.focus(); return; }
+      if (!anon && !LIVE){ extras.name = name; save(); }
       if (LIVE){
         btn.disabled = true; err.textContent = '';
-        fetch('/api/checkout', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({wantId:c.id, amount:amount, name:name, anon:anon, note:note})})
+        fetch('/api/checkout', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({wantId:c.id, amount:amount, name:name, anon:anon, note:note, agree:true})})
           .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
           .then(function(x){
             if (x.ok && x.j.url && /^https:\/\//.test(x.j.url)){ window.location.href = x.j.url; }
@@ -678,9 +732,9 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
       extras.gifts.push({patron: anon ? 'Anonymous Legend' : name, cid: c.id, amount: amount, note: note, t: Date.now(), anon: anon});
       save(); state.flash = anon ? '' : name.toLowerCase();
       var nd = renderAll(), rank = anon ? 0 : nd.ranked.map(function(p){ return p.name.toLowerCase(); }).indexOf(name.toLowerCase()) + 1;
-      var granted = nd.by[c.id].raised >= c.price;
+      var funded = nd.by[c.id].raised >= c.price;
       dbody.innerHTML = '<div class="win"><div class="big">'+fmt(amount)+' given.</div></div>'
-        + '<p>'+(granted ? esc(c.wanter)+' just got their '+esc(c.short)+'. You finished it off.' : esc(c.wanter)+' is '+fmt(c.price - nd.by[c.id].raised)+' away from their '+esc(c.short)+'.')+'</p>'
+        + '<p>'+(funded ? 'The '+esc(c.short)+' is now fully funded. You finished it off.' : esc(c.wanter)+' is '+fmt(c.price - nd.by[c.id].raised)+' away from fully funding their '+esc(c.short)+'.')+'</p>'
         + '<p>'+(anon ? 'Your gift is anonymous, so it is not on the board.' : 'You are <strong>#'+rank+'</strong> on the legend board with '+fmt(nd.ranked[rank-1].total)+' given.')+'</p>'
         + '<div class="row"><button type="button" class="btn" id="gClose">Close</button>'+(anon?'':'<button type="button" class="btn solid" id="gBoard">See the board</button>')+'</div>';
     }
@@ -692,10 +746,10 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
   document.addEventListener('click', function(e){
     var a = e.target.closest('[data-go]'); if (a){ e.preventDefault(); go(a.dataset.go); return; }
     var g = e.target.closest('[data-give]'); if (g){ openGive(g.dataset.give); return; }
-    var t = e.target.closest('[data-board]'); if (t){ state.board = t.dataset.board; renderBoard(compute()); return; }
-    var c = e.target.closest('[data-cat]'); if (c){ state.cat = c.dataset.cat; var d = compute(); renderCats(d); renderGrid(d); }
+    var t = e.target.closest('[data-board]'); if (t){ state.board = t.dataset.board; keepFocus(function(){ renderBoard(compute()); }); return; }
+    var c = e.target.closest('[data-cat]'); if (c){ state.cat = c.dataset.cat; keepFocus(function(){ var d = compute(); renderCats(d); renderGrid(d); }); }
   });
-  document.getElementById('sort').addEventListener('change', function(e){ state.sort = e.target.value; renderGrid(compute()); });
+  document.getElementById('sort').addEventListener('change', function(e){ state.sort = e.target.value; keepFocus(function(){ renderGrid(compute()); }); });
   dlg.addEventListener('click', function(e){ if (e.target === dlg) dlg.close(); });
 
   /* start a want, with photo */
@@ -734,14 +788,21 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
         price = Math.floor(Number(document.getElementById('sPrice').value)), cat = document.getElementById('sCat').value, story = document.getElementById('sStory').value.trim();
     ok.textContent = '';
     if (imgBusy){ err.textContent = 'Your photo is still processing. Try again in a second.'; return; }
-    if (!name || !short || !story){ err.textContent = 'Fill in your name, the want and your pitch.'; return; }
-    if (!(price >= 5 && price <= 500000)){ err.textContent = 'Enter a price between $5 and $500,000.'; return; }
-    if (!document.getElementById('sAge').checked){ err.textContent = 'You must be 18 or older to post a want.'; return; }
+    var fail = function(msg, id){ err.textContent = msg; var el = document.getElementById(id); if (el) el.focus(); };
+    if (!name){ fail('Enter your first name and initial.', 'sName'); return; }
+    if (!short){ fail('Enter the want, in a few words.', 'sShort'); return; }
+    if (!(price >= 5 && price <= 500000)){ fail('Enter a price between $5 and $500,000.', 'sPrice'); return; }
+    if (!story){ fail('Write a short pitch.', 'sStory'); return; }
+    var contact = document.getElementById('sContact').value.trim(), ship = document.getElementById('sShip').value.trim();
+    if (LIVE && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact)){ fail('Enter an email address we can reach you at.', 'sContact'); return; }
+    if (LIVE && ship.length < 10){ fail('Enter the address where we should send your want.', 'sShip'); return; }
+    if (!document.getElementById('sAge').checked){ fail('You must be 18 or older to post a want.', 'sAge'); return; }
+    if (LIVE && !document.getElementById('sAgree').checked){ fail('Please tick the box to agree to the Terms and Privacy Policy.', 'sAgree'); return; }
     err.textContent = '';
     var tone = Math.floor(Math.random()*TONES.length);
     if (LIVE){
       go_.disabled = true;
-      fetch('/api/wants', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({name:name, city:city, short:short, price:price, cat:cat, story:story, tone:tone, image:pendingImg})})
+      fetch('/api/wants', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({name:name, city:city, short:short, price:price, cat:cat, story:story, tone:tone, image:pendingImg, alt:(document.getElementById('sAlt').value||'').trim(), contact:contact, ship:ship, agree:true})})
         .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
         .then(function(x){
           go_.disabled = false;
@@ -777,10 +838,11 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
   }
 
   /* live: real data from the server */
-  var seen = null;
+  var seen = null, lastSig = '';
   function loadRemote(first){
     return fetch('/api/state', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){
-      remote.campaigns = (j.wants||[]).map(function(w){ return {id:w.id, short:w.short, price:w.price, cat:w.cat, tone:w.tone, wanter:w.wanter, city:w.city, title:w.title, story:w.story, img:w.img, t:w.created}; });
+      var sig = JSON.stringify(j); if (sig === lastSig && !first) return; lastSig = sig;
+      remote.campaigns = (j.wants||[]).map(function(w){ return {id:w.id, short:w.short, price:w.price, cat:w.cat, tone:w.tone, wanter:w.wanter, city:w.city, title:w.title, story:w.story, img:w.img, alt:w.alt||'', t:w.created, bought:!!w.bought}; });
       remote.gifts = (j.gifts||[]).map(function(g){ return {id:g.id, patron:g.patron, cid:g.wantId, amount:g.amount, note:g.note||'', t:g.created, anon:!!g.anon}; });
       var fresh = [];
       if (seen === null){ seen = {}; } else { remote.gifts.forEach(function(g){ if (!seen[g.id]) fresh.push(g); }); }
@@ -794,9 +856,17 @@ dialog::backdrop{background:rgba(13,42,31,.65)}
   /* mode setup */
   if (LIVE){
     document.getElementById('proto').hidden = true;
+    document.getElementById('sPrivate').hidden = false;
+    document.getElementById('sAgreeL').hidden = false;
+    document.getElementById('moneyNote').hidden = false;
     if (!CFG.photos){ document.getElementById('sImgLabel').hidden = true; document.getElementById('how1').textContent = 'Add a price and your pitch. Honesty about it being a want is encouraged.'; }
-    document.getElementById('adSlot').textContent = 'Ad space 728 × 90';
-    document.getElementById('footTxt').textContent = 'Payments are processed by ' + PROVIDER + '. New wants are reviewed before they go live. You must be 18 or older to post or give.';
+    else { document.getElementById('sAltLabel').hidden = false; }
+    document.getElementById('adBox').hidden = true;
+    document.getElementById('footTxt').textContent = 'Whim collects gifts and, when a want is fully funded, buys the item and ships it to the person. Whim is not a charity, and gifts are not tax-deductible. Payments are processed by ' + PROVIDER + '. New wants are reviewed before they go live. You must be 18 or older to post or give.';
+    document.getElementById('legalNav').hidden = false;
+    var rl = document.getElementById('reportLink');
+    if (BIZ.email){ rl.href = 'mailto:' + BIZ.email + '?subject=' + encodeURIComponent('Report a listing'); } else { rl.parentNode.removeChild(rl); }
+    document.getElementById('bizTxt').textContent = [BIZ.name, BIZ.address, BIZ.email].filter(Boolean).join(' · ');
     document.getElementById('startLede').textContent = 'Needs have plenty of places to go. This one is for the thing you would never put on a rent-assistance form. Wants are reviewed before they go live.';
     renderAll();
     loadRemote(true);
