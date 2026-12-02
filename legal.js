@@ -2,7 +2,7 @@
 /*
  * Legal pages for Whim: Privacy Policy, Terms, Refund Policy, Cookie Policy.
  * Your business details come from the BUSINESS_* settings, so nothing here needs editing for them.
- * Have a lawyer read these before you take real money. They describe what the site actually does today;
+ * Have a lawyer read these before you take payments. They describe what the site actually does today;
  * if you change how the site works, change the matching text here.
  */
 
@@ -227,7 +227,7 @@ const CSS = `
 @font-face{font-family:"DM Sans";font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/dm-sans-latin-700-normal.woff2) format("woff2")}
 @font-face{font-family:"Bricolage Grotesque";font-style:normal;font-weight:800;font-display:swap;src:url(/fonts/bricolage-grotesque-latin-800-normal.woff2) format("woff2")}
 *{box-sizing:border-box}
-body{margin:0;background:#EBF2E3;color:#0D2A1F;font:18px/1.6 "DM Sans",system-ui,sans-serif}
+body{margin:0;background:#F1F4F2;color:#0D2A1F;font:18px/1.6 "DM Sans",system-ui,sans-serif}
 .skip{position:absolute;left:8px;top:-80px;background:#0D2A1F;color:#fff;padding:10px 16px;border-radius:8px;font-weight:700}
 .skip:focus{top:8px}
 .wrap{max-width:760px;margin:0 auto;padding:0 20px}
@@ -260,9 +260,9 @@ function renderLegal(slug, biz, opts) {
   return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>' + page.title + ' | Whim Gifts</title><meta name="robots" content="index,follow"><style>' + CSS + '</style></head><body>' +
     '<a class="skip" href="#main">Skip to main content</a>' +
-    '<header><div class="wrap"><a class="brand" href="/">whim. gifts</a><nav aria-label="Legal">' + nav + '</nav></div></header>' +
+    '<header><div class="wrap"><a class="brand" href="/">whim gifts</a><nav aria-label="Legal">' + nav + '</nav></div></header>' +
     '<main id="main" class="wrap"><h1>' + page.title + '</h1><p class="upd">Last updated ' + UPDATED + '</p>' + page.body(b) + '</main>' +
-    '<footer><div class="wrap">' + [b.name, b.address, b.email].filter(Boolean).join(' &middot; ') + '<br><a href="/">Back to Whim Gifts</a></div></footer></body></html>';
+    '<footer><div class="wrap">' + [b.name, b.address, b.email].filter(Boolean).join(', ') + '<br><a href="/">Back to Whim Gifts</a></div></footer></body></html>';
 }
 
 const businessComplete = (biz) => bizBits(biz || {}).complete;
