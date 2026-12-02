@@ -24,7 +24,7 @@ function bizBits(biz) {
 
 const PAGES = {
   privacy: { title: 'Privacy Policy', body: (b) => `
-<p><strong>The short version.</strong> We collect only what we need to run the site, take gifts, and buy and ship wants. We do not use cookies, analytics or advertising trackers. We do not sell your information.</p>
+<p><strong>The short version.</strong> We collect only what we need to run the site, take gifts, and buy and send gift cards for wants. We do not use cookies, analytics or advertising trackers. We do not sell your information.</p>
 
 <h2>Who we are</h2>
 <p>${b.name} (&ldquo;Whim Gifts&rdquo;, &ldquo;Whim&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;) runs this website. You can reach us at ${b.email}${b.byMail}.</p>
@@ -33,7 +33,7 @@ const PAGES = {
 <h3>If you post a want</h3>
 <ul>
 <li><strong>Shown publicly:</strong> your first name and initial, your city (optional), the want, its price and category, the link to the item that you provide, your pitch, and an optional photo with an optional description of it.</li>
-<li><strong>Kept private:</strong> your email address and your shipping address. We use these only to contact you and to buy and ship your want.</li>
+<li><strong>Kept private:</strong> your email address. We use it only to contact you and to email you your gift card. We do not ask for a postal address.</li>
 <li>The time you agreed to our Terms.</li>
 </ul>
 <h3>If you give</h3>
@@ -53,7 +53,7 @@ const PAGES = {
 <ul>
 <li>To show wants, gifts and the leaderboard, and to run the site.</li>
 <li>To take payments, prevent fraud, and handle refunds and disputes.</li>
-<li>To buy and ship wants, and to contact people about them.</li>
+<li>To buy and send gift cards for wants, and to contact people about them.</li>
 <li>To review listings and keep the site safe.</li>
 <li>To keep the financial records the law requires.</li>
 <li>To answer messages and privacy requests.</li>
@@ -64,7 +64,7 @@ const PAGES = {
 <ul>
 <li><strong>Stripe</strong>, to process payments.</li>
 <li><strong>Render</strong>, which hosts the site, and <strong>Turso</strong>, which stores our database.</li>
-<li><strong>Retailers and couriers</strong>, which receive a name and shipping address only so an item can be bought and delivered.</li>
+<li><strong>Retailers and gift card sellers</strong>, which may receive your email address if we have them send the gift card straight to you.</li>
 <li><strong>Professional advisers</strong> such as accountants and lawyers, and <strong>authorities</strong> when the law requires it.</li>
 <li>A buyer, if the business is ever sold.</li>
 </ul>
@@ -76,7 +76,7 @@ const PAGES = {
 
 <h2>How long we keep it</h2>
 <ul>
-<li><strong>Shipping address:</strong> deleted when we mark your want as bought, and deleted if your listing is rejected or removed.</li>
+<li><strong>Postal address:</strong> we do not collect one. If we collected one before, we have deleted it.</li>
 <li><strong>Email address and listing:</strong> kept until you ask us to delete them.</li>
 <li><strong>Gift and payment records:</strong> kept as long as the law requires for tax, accounting and disputes, usually up to seven years.</li>
 <li><strong>Server logs:</strong> kept by our hosting provider under its own schedule.</li>
@@ -87,7 +87,7 @@ const PAGES = {
 <p>These rights apply to everyone who asks. If you live in the EU, UK, California or another place with privacy laws, you also have the rights those laws give you, including the right to complain to your local data protection authority. We will check it is really you by replying to the email address on file, and we will respond within 30 days where we can, and always within the time the law allows. If we say no, you can reply to ask us to look again.</p>
 
 <h2>Security</h2>
-<p>The site uses HTTPS. Your email and shipping address are never shown on the site, and only the site&rsquo;s administrator can see them. No system is perfectly secure, so we cannot promise absolute security.</p>
+<p>The site uses HTTPS. Your email address is never shown on the site, and only the site&rsquo;s administrator can see them. No system is perfectly secure, so we cannot promise absolute security.</p>
 
 <h2>Where your information goes</h2>
 <p>We run Whim from the United States, and our providers may process information in the United States and other countries. Where the law requires safeguards for international transfers, we rely on the ones our providers use, such as standard contractual clauses.</p>
@@ -110,23 +110,23 @@ const PAGES = {
 <h2>2. What Whim is, and is not</h2>
 <ul>
 <li>Whim lets people post things they want and lets others chip in toward them.</li>
-<li><strong>Your gift is paid to Whim, not to the person with the want.</strong> The person does not receive cash. When a want is fully funded, we intend to buy the item and ship it to them.</li>
+<li><strong>Your gift is paid to Whim, not to the person with the want.</strong> The person does not receive cash. When a want is fully funded, we intend to buy a gift card for the store in the product link and email it to them. If a want is not fully funded within ${b.days} days of going live, it stops taking gifts and we buy a gift card for the amount that was given (not counting fees) and email that instead. If nothing was given, nothing is sent.</li>
 <li><strong>Whim is not a charity or nonprofit.</strong> Gifts are not tax-deductible, and you receive nothing in return. Leaderboard spots, tiers and the pinned top strip are just for fun and have no cash value.</li>
 <li>Whim is not a bank and does not hold money in trust. Payments are handled by Stripe.</li>
 ${b.svc ? `<li><strong>Whim service fee.</strong> At checkout we add a service fee of ${b.svcText}. We keep it to cover the cost of running Whim. It does not go toward the want, and it is shown to you before you pay.</li>` : ''}
-<li>We do not promise that any want will be fully funded, bought or delivered by a particular date. We may buy a close equivalent of the item, choose the store, and decline or delay a purchase if we suspect fraud or a problem, the item is unlawful or unavailable, or the price has changed. If we do not buy the item, we refund gifts as set out in the <a href="/refunds">Refund Policy</a>.</li>
+<li>We do not promise that any want will be fully funded, bought or sent by a particular date. We may choose the gift card or a close equivalent store, and decline or delay a purchase if we suspect fraud or a problem, the item is unlawful or unavailable, no gift card is available, or the price has changed. If we do not buy the gift card, we refund gifts as set out in the <a href="/refunds">Refund Policy</a>.</li>
 </ul>
 
 <h2>3. Posting a want</h2>
 <p>When you post a want, you promise that:</p>
 <ul>
 <li>everything you write is true, and the want is for you;</li>
-<li>the shipping address is real and you can receive deliveries there;</li>
-<li>the item is legal to own and ship, and is not a weapon, drug, adult item or anything else we choose to exclude;</li>
+<li>the email address you give us is yours and you can receive the gift card there;</li>
+<li>the item is legal to own, and is not a weapon, drug, adult item or anything else we choose to exclude;</li>
 <li>it is a want, not an emergency or a basic need. If you need urgent help, please contact local services instead;</li>
 <li>you will not include links in your pitch or name, advertising, or other people&rsquo;s personal information. The one link you add is the product page for the item, and it must show a price that matches your listing.</li>
 </ul>
-<p>We review listings and may approve, reject, edit or remove any of them at any time. Set your price to include tax and shipping. The funded amount covers the item, tax and shipping. If the item costs more than the funded amount, we may buy a closer equivalent, ask you to cover the difference, or refund the gifts. Gifts and items you receive may have tax consequences, and you are responsible for your own taxes.</p>
+<p>We review listings and may approve, reject, edit or remove any of them at any time. Set your price to include tax and shipping. You have ${b.days} days from the day your want goes live to get it funded. If it falls short, you get a gift card for the amount raised, which will be less than your price. The funded amount is the value of the gift card, and gift cards cannot be exchanged for cash. If the store does not sell gift cards, we may send a gift card from a similar store, ask you to choose another way, or refund the gifts. Gifts and gift cards you receive may have tax consequences, and you are responsible for your own taxes.</p>
 
 <h2>4. Giving</h2>
 <ul>
@@ -169,7 +169,7 @@ ${b.svc ? `<li><strong>Whim service fee.</strong> At checkout we add a service f
 <p>${b.name}${b.addrBr}<br>${b.email}</p>` },
 
   refunds: { title: 'Refund Policy', body: (b) => `
-<p><strong>The short version.</strong> Your gift is used to buy the item, so it is final once the item is bought. Until then you can ask for a refund, and we refund everything if we cannot buy the item.</p>
+<p><strong>The short version.</strong> Your gift is used to buy a gift card, so it is final once the gift card has been sent. Until then you can ask for a refund, and we refund everything if we cannot buy the gift card.</p>
 
 <h2>Before you pay</h2>
 <p>Nothing is charged until you finish paying on the Stripe page. If you close it or cancel, you are not charged.</p>
@@ -177,14 +177,13 @@ ${b.svc ? `<li><strong>Whim service fee.</strong> At checkout we add a service f
 <h2>When you get a full refund</h2>
 <p>We refund the gift <strong>and the fees you paid</strong> (${b.svc ? 'the Whim service fee and ' : ''}the card processing fee), to the card you paid with, in these cases:</p>
 <ul>
-<li><strong>We cannot or will not buy the item.</strong> For example, the listing is removed, we suspect fraud, or the item is unavailable. We start these refunds ourselves.</li>
-<li><strong>You ask within 14 days of paying, and the item has not been bought yet.</strong></li>
-<li><strong>The want is still not fully funded 90 days after your gift, and you ask for a refund before it is bought.</strong></li>
+<li><strong>We cannot or will not buy the gift card.</strong> For example, the listing is removed, we suspect fraud, or the store does not sell gift cards. We start these refunds ourselves.</li>
+<li><strong>You ask within 14 days of paying, and the gift card has not been sent yet.</strong></li>
 <li><strong>There was a mistake.</strong> For example, a duplicate or unauthorised charge, or a wrong amount. Ask within 60 days.</li>
 </ul>
 
 <h2>When there is no refund</h2>
-<p>Once we have bought the item for a want, the gift has been spent and cannot be refunded, except where the law says we must.</p>
+<p>A want that does not reach its goal is not a reason for a refund. After ${b.days} days we send the person a gift card for the amount given. Once we have sent the gift card for a want, the gift has been spent and cannot be refunded, except where the law says we must. If the email address on the listing was wrong, we cannot recover the gift card.</p>
 
 <h2>How to ask</h2>
 <p>Email ${b.email} with the name you used, the amount, the date and the want. We aim to reply within 5 business days. Refunds go back to your original card only. We start them promptly, and your bank may take 5&ndash;10 business days to show them.</p>
@@ -255,6 +254,7 @@ function renderLegal(slug, biz, opts) {
   const sp = opts && Number(opts.servicePercent) > 0 ? Number(opts.servicePercent) : 0;
   const sf = opts && Number(opts.serviceFixed) > 0 ? Number(opts.serviceFixed) : 0;
   b.svc = sp > 0 || sf > 0;
+  b.days = opts && Number(opts.fundingDays) > 0 ? Number(opts.fundingDays) : 30;
   b.svcText = [sp > 0 ? sp + '% of your gift' : '', sf > 0 ? (sp > 0 ? 'plus ' : '') + '$' + sf.toFixed(2) : ''].filter(Boolean).join(' ');
   const nav = Object.keys(PAGES).map((k) => '<a href="/' + k + '"' + (k === slug ? ' aria-current="page"' : '') + '>' + PAGES[k].title + '</a>').join('');
   return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
