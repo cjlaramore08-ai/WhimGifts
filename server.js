@@ -13,6 +13,7 @@
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const { renderLegal, businessComplete } = require('./legal');
 const express = require('express');
 const { createClient } = require('@libsql/client');
 
@@ -49,6 +50,8 @@ function createApp(opts) {
     webhookSecret: process.env.STRIPE_WEBHOOK_SECRET || '',
     trustProxy: process.env.TRUST_PROXY === '1',
     csp: process.env.DISABLE_CSP !== '1',
+    business: { name: (process.env.BUSINESS_NAME || '').trim(), email: (process.env.BUSINESS_EMAIL || '').trim(), address: (process.env.BUSINESS_ADDRESS || '').trim(), state: (process.env.BUSINESS_STATE || '').trim() },
+    requireBusiness: false,
     feePercent: process.env.FEE_PERCENT != null && process.env.FEE_PERCENT !== '' ? Number(process.env.FEE_PERCENT) : 2.9,
     feeFixed: process.env.FEE_FIXED != null && process.env.FEE_FIXED !== '' ? Number(process.env.FEE_FIXED) : 0.3,
   }, opts || {});
@@ -81,9 +84,10 @@ function createApp(opts) {
     CREATE INDEX IF NOT EXISTS gifts_pi ON gifts(payment_intent);
   `);
   /* private fulfillment fields; ALTER fails harmlessly if the column already exists */
-  for (const col of ["contact TEXT NOT NULL DEFAULT ''", "ship TEXT NOT NULL DEFAULT ''", 'fulfilled INTEGER NOT NULL DEFAULT 0']) {
+  for (const col of ["contact TEXT NOT NULL DEFAULT ''", "ship TEXT NOT NULL DEFAULT ''", 'fulfilled INTEGER NOT NULL DEFAULT 0', "img_alt TEXT NOT NULL DEFAULT ''", 'consent_at INTEGER NOT NULL DEFAULT 0']) {
     try { await db.execute('ALTER TABLE wants ADD COLUMN ' + col); } catch (e) { /* already there */ }
   }
+  try { await db.execute('ALTER TABLE gifts ADD COLUMN consent_at INTEGER NOT NULL DEFAULT 0'); } catch (e) { /* already there */ }
   })();
 
   const stripe = o.stripe;
@@ -92,16 +96,18 @@ function createApp(opts) {
   if (o.trustProxy) app.set('trust proxy', 1);
 
   const indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8')
-    .replace('<!--WHIM_CONFIG-->', '<script>window.WHIM_CONFIG=' + JSON.stringify({ mode: 'live', provider: 'Stripe', feePercent: o.feePercent, feeFixed: o.feeFixed, photos: o.photos }) + ';</script>');
+    .replace('<!--WHIM_CONFIG-->', '<script>window.WHIM_CONFIG=' + JSON.stringify({ mode: 'live', provider: 'Stripe', feePercent: o.feePercent, feeFixed: o.feeFixed, photos: o.photos, business: { name: o.business.name, email: o.business.email, address: o.business.address } }).replace(/</g, '\\u003c') + ';</script>');
 
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), interest-cohort=()');
+    if (o.trustProxy) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
     if (o.csp) {
       res.setHeader('Content-Security-Policy',
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-        "font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+        "font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
     }
     next();
   });
@@ -159,6 +165,10 @@ function createApp(opts) {
 
   /* ---------- public pages and uploads ---------- */
   app.get(['/', '/index.html'], (req, res) => { res.type('html').send(indexHtml); });
+  app.use('/fonts', express.static(path.join(__dirname, 'public', 'fonts'), { maxAge: '30d', index: false, dotfiles: 'ignore' }));
+  for (const slug of ['privacy', 'terms', 'cookies', 'refunds']) {
+    app.get('/' + slug, (req, res) => res.type('html').send(renderLegal(slug, o.business)));
+  }
   if (o.photos) {
     app.use('/uploads', express.static(path.join(o.dataDir, 'uploads'), {
       maxAge: '7d', fallthrough: false, index: false,
@@ -169,7 +179,7 @@ function createApp(opts) {
 
   /* ---------- API ---------- */
   app.get('/api/state', ah(async (req, res) => {
-    const wants = await all("SELECT id, short, price, cat, tone, wanter, city, title, story, img, created, CASE WHEN fulfilled > 0 THEN 1 ELSE 0 END AS bought FROM wants WHERE status='approved' ORDER BY created DESC");
+    const wants = await all("SELECT id, short, price, cat, tone, wanter, city, title, story, img, img_alt AS alt, created, CASE WHEN fulfilled > 0 THEN 1 ELSE 0 END AS bought FROM wants WHERE status='approved' ORDER BY created DESC");
     const gifts = (await all(
       "SELECT g.id, g.want_id AS wantId, g.amount, g.patron, g.anon, g.note, g.paid_at AS created FROM gifts g JOIN wants w ON w.id = g.want_id " +
       "WHERE g.status='paid' AND w.status='approved' ORDER BY g.paid_at DESC LIMIT 5000"))
@@ -181,13 +191,14 @@ function createApp(opts) {
     const b = req.body || {};
     const name = clean(b.name, 24), city = clean(b.city, 30), short = clean(b.short, 22), story = clean(b.story, 220);
     const price = Number(b.price), cat = String(b.cat || '');
-    const contact = clean(b.contact, 80), ship = clean(b.ship, 200);
+    const contact = clean(b.contact, 80), ship = clean(b.ship, 200), alt = clean(b.alt, 120);
+    if (b.agree !== true) return res.status(400).json({ error: 'Please agree to the Terms and Privacy Policy to post a want.' });
     if (!/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/.test(contact)) return res.status(400).json({ error: 'Enter an email address we can reach you at.' });
     if (ship.length < 10) return res.status(400).json({ error: 'Enter the address where we should send your want.' });
     if (!name || !short || !story) return res.status(400).json({ error: 'Fill in your name, the want and your pitch.' });
     if (!Number.isInteger(price) || price < 5 || price > 500000) return res.status(400).json({ error: 'Enter a price between $5 and $500,000.' });
     if (!CATS.includes(cat)) return res.status(400).json({ error: 'Pick a category from the list.' });
-    if ([name, city, short, story].some(hasLink)) return res.status(400).json({ error: 'Please leave links out of your listing.' });
+    if ([name, city, short, story, alt].some(hasLink)) return res.status(400).json({ error: 'Please leave links out of your listing.' });
     const tone = Number.isInteger(b.tone) && b.tone >= 0 && b.tone <= 5 ? b.tone : crypto.randomInt(0, 6);
     const id = crypto.randomUUID();
     let img = null;
@@ -202,14 +213,16 @@ function createApp(opts) {
       img = '/uploads/' + id + '.jpg';
     }
     const status = o.autoApprove ? 'approved' : 'pending';
-    await run('INSERT INTO wants (id, short, price, cat, tone, wanter, city, title, story, img, status, created, contact, ship) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      [id, short, price, cat, tone, name, city, 'I want a ' + short, story, img, status, Date.now(), contact, ship]);
+    await run('INSERT INTO wants (id, short, price, cat, tone, wanter, city, title, story, img, status, created, contact, ship, img_alt, consent_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, short, price, cat, tone, name, city, 'I want a ' + short, story, img, status, Date.now(), contact, ship, img ? alt : '', Date.now()]);
     res.json({ ok: true, id, status });
   }));
 
   app.post('/api/checkout', limit('checkout', 20, 600000), express.json({ limit: '10kb' }), ah(async (req, res) => {
     if (!stripe) return res.status(503).json({ error: 'Payments are not set up yet. Check back soon.' });
+    if (o.requireBusiness && !businessComplete(o.business)) return res.status(503).json({ error: 'Payments are not available yet. Check back soon.' });
     const b = req.body || {};
+    if (b.agree !== true) return res.status(400).json({ error: 'Please agree to the Terms and confirm you are 18 or older.' });
     const want = await get("SELECT * FROM wants WHERE id = ? AND status='approved'", [String(b.wantId || '')]);
     if (!want) return res.status(404).json({ error: 'That want was not found.' });
     let amount = Number(b.amount);
@@ -221,13 +234,13 @@ function createApp(opts) {
     if (hasLink(patron) || hasLink(note)) return res.status(400).json({ error: 'Please leave links out of your name and note.' });
     const raised = Number((await get("SELECT COALESCE(SUM(amount),0) AS s FROM gifts WHERE want_id = ? AND status='paid'", [want.id])).s);
     const remaining = want.price - raised;
-    if (remaining <= 0) return res.status(409).json({ error: 'This want is already fully granted.' });
+    if (remaining <= 0) return res.status(409).json({ error: 'This want is already fully funded.' });
     amount = Math.min(amount, remaining);
 
     const giftId = crypto.randomUUID();
     const fee = feeCents(amount, o.feePercent, o.feeFixed);
-    await run('INSERT INTO gifts (id, want_id, amount, patron, anon, note, fee, status, created) VALUES (?,?,?,?,?,?,?,?,?)',
-      [giftId, want.id, amount, patron, anon ? 1 : 0, note, fee, 'pending', Date.now()]);
+    await run('INSERT INTO gifts (id, want_id, amount, patron, anon, note, fee, status, created, consent_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [giftId, want.id, amount, patron, anon ? 1 : 0, note, fee, 'pending', Date.now(), Date.now()]);
     try {
       const session = await stripe.checkout.sessions.create({
         mode: 'payment',
@@ -273,24 +286,31 @@ function createApp(opts) {
       (showPrivate ? '<div class="pv"><b>Send to:</b> ' + (w.ship ? escHtml(w.ship) : '<em>no address on file</em>') + '<br><b>Email:</b> ' + (w.contact ? escHtml(w.contact) : '<em>none on file</em>') + '</div>' : '') +
       actions + '</div></div>';
     res.type('html').send('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Whim admin</title>' +
-      '<style>body{font:16px system-ui;max-width:860px;margin:24px auto;padding:0 16px}.c{display:flex;gap:12px;border:1px solid #ccc;border-radius:10px;padding:12px;margin:10px 0}.c img{width:140px;height:105px;object-fit:cover;border-radius:8px}button{padding:6px 12px;border-radius:8px;border:1px solid #333;background:#fff;cursor:pointer;margin-top:6px}.ok{background:#17583f;color:#fff}.no{background:#e5432a;color:#fff;border-color:#e5432a}td,th{padding:4px 10px;text-align:left;border-bottom:1px solid #eee}.pv{background:#fff8d6;border-radius:8px;padding:8px 10px;margin:8px 0}.buy{border-color:#17583f;border-width:2px}</style>' +
+      '<style>body{font:16px system-ui;max-width:860px;margin:24px auto;padding:0 16px}.c{display:flex;gap:12px;border:1px solid #ccc;border-radius:10px;padding:12px;margin:10px 0}.c img{width:140px;height:105px;object-fit:cover;border-radius:8px}button{padding:6px 12px;border-radius:8px;border:1px solid #333;background:#fff;cursor:pointer;margin-top:6px}.ok{background:#17583f;color:#fff}.no{background:#e5432a;color:#fff;border-color:#e5432a}td,th{padding:4px 10px;text-align:left;border-bottom:1px solid #eee}.warn{background:#ffe1dc;border:2px solid #e5432a;border-radius:10px;padding:10px 14px}.pv{background:#fff8d6;border-radius:8px;padding:8px 10px;margin:8px 0}.buy{border-color:#17583f;border-width:2px}</style>' +
       '<h1>Whim admin</h1>' +
-      '<h2>Ready to buy (' + toBuy.length + ')</h2><p>These are fully funded. Buy the item, ship it to the address shown, then press "Mark as bought".</p>' +
+      (businessComplete(o.business) ? '' : '<p class="warn"><b>Legal pages are incomplete.</b> Set BUSINESS_NAME, BUSINESS_EMAIL, BUSINESS_ADDRESS and BUSINESS_STATE in Render (Environment). With a live Stripe key, payments stay off until you do.</p>') +
+      '<h2>Ready to buy (' + toBuy.length + ')</h2><p>These are fully funded. Buy the item, ship it to the address shown, then press "Mark as bought". The address is deleted from the database when you do, so copy it first.</p>' +
       (toBuy.map((w) => card(w, btn('bought', w.id, 'Mark as bought', 'ok'), true).replace('class="c"', 'class="c buy"')).join('') || '<p>Nothing is fully funded yet.</p>') +
       '<h2>Waiting for approval (' + pending.length + ')</h2>' +
       (pending.map((w) => card(w, btn('approve', w.id, 'Approve', 'ok') + ' ' + btn('reject', w.id, 'Reject', 'no'), true)).join('') || '<p>Nothing waiting.</p>') +
-      '<h2>Still raising (' + open.length + ')</h2>' + (open.map((w) => card(w, btn('remove', w.id, 'Take down', 'no'), false)).join('') || '<p>None yet.</p>') +
-      '<h2>Bought and shipped (' + bought.length + ')</h2>' + (bought.map((w) => card(w, btn('unbought', w.id, 'Undo', 'no'), false)).join('') || '<p>None yet.</p>') +
+      '<h2>Still raising (' + open.length + ')</h2><p>If you take down a want that already has paid gifts, refund those gifts in Stripe. See your Refund Policy.</p>' + (open.map((w) => card(w, btn('remove', w.id, 'Take down', 'no') + ' ' + btn('erase', w.id, 'Erase personal info', 'no'), false)).join('') || '<p>None yet.</p>') +
+      '<h2>Bought and shipped (' + bought.length + ')</h2>' + (bought.map((w) => card(w, btn('unbought', w.id, 'Undo (the address is not restored)', 'no') + ' ' + btn('erase', w.id, 'Erase personal info', 'no'), false)).join('') || '<p>None yet.</p>') +
       '<h2>Recent paid gifts</h2><table><tr><th>Who</th><th>Amount</th><th>Want</th><th>Note</th><th></th></tr>' +
-      gifts.map((g) => '<tr><td>' + escHtml(g.patron) + (g.anon ? ' (anon)' : '') + '</td><td>$' + g.amount + '</td><td>' + escHtml(g.short) + '</td><td>' + escHtml(g.note) + '</td><td>' + btn('hide', g.id, 'Hide', 'no') + '</td></tr>').join('') + '</table>');
+      gifts.map((g) => '<tr><td>' + escHtml(g.patron) + (g.anon ? ' (anon)' : '') + '</td><td>$' + g.amount + '</td><td>' + escHtml(g.short) + '</td><td>' + escHtml(g.note) + '</td><td>' + btn('hide', g.id, 'Hide', 'no') + ' ' + btn('anon', g.id, 'Make anonymous', 'no') + '</td></tr>').join('') + '</table>');
   }));
 
   app.post('/admin/:action/:id', auth, express.urlencoded({ extended: false, limit: '5kb' }), ah(async (req, res) => {
     const { action, id } = req.params;
-    if (!['approve', 'reject', 'remove', 'hide', 'bought', 'unbought'].includes(action) || !same(req.body && req.body.t || '', sign(id, action))) return res.status(400).send('Bad request');
+    if (!['approve', 'reject', 'remove', 'hide', 'bought', 'unbought', 'erase', 'anon'].includes(action) || !same(req.body && req.body.t || '', sign(id, action))) return res.status(400).send('Bad request');
     if (action === 'approve') await run("UPDATE wants SET status='approved' WHERE id=? AND status='pending'", [id]);
-    if (action === 'remove') await run("UPDATE wants SET status='removed' WHERE id=?", [id]);
-    if (action === 'bought') await run("UPDATE wants SET fulfilled=? WHERE id=? AND status='approved' AND fulfilled=0 AND (SELECT COALESCE(SUM(amount),0) FROM gifts WHERE want_id=wants.id AND status='paid') >= price", [Date.now(), id]);
+    if (action === 'remove') await run("UPDATE wants SET status='removed', ship='' WHERE id=?", [id]);
+    if (action === 'erase') {
+      const w = await get('SELECT img FROM wants WHERE id=?', [id]);
+      if (w && w.img) fs.rm(path.join(o.dataDir, 'uploads', path.basename(String(w.img))), { force: true }, () => {});
+      await run("UPDATE wants SET status='removed', ship='', contact='', wanter='Deleted', city='', story='Removed on request.', img=NULL, img_alt='' WHERE id=?", [id]);
+    }
+    if (action === 'anon') await run("UPDATE gifts SET patron='Anonymous Legend', anon=1, note='' WHERE id=?", [id]);
+    if (action === 'bought') await run("UPDATE wants SET fulfilled=?, ship='' WHERE id=? AND status='approved' AND fulfilled=0 AND (SELECT COALESCE(SUM(amount),0) FROM gifts WHERE want_id=wants.id AND status='paid') >= price", [Date.now(), id]);
     if (action === 'unbought') await run("UPDATE wants SET fulfilled=0 WHERE id=?", [id]);
     if (action === 'hide') await run("UPDATE gifts SET status='hidden' WHERE id=? AND status='paid'", [id]);
     if (action === 'reject') {
@@ -309,7 +329,7 @@ function createApp(opts) {
     res.status(500).json({ error: 'Something went wrong.' });
   });
 
-  return { app, db, ready, all, get, run };
+  return { app, db, ready, all, get, run, business: o.business };
 }
 
 module.exports = { createApp, feeCents };
@@ -317,7 +337,8 @@ module.exports = { createApp, feeCents };
 if (require.main === module) {
   const key = process.env.STRIPE_SECRET_KEY || '';
   const stripe = key ? require('stripe')(key) : null;
-  const inst = createApp({ stripe });
+  const inst = createApp({ stripe, requireBusiness: key.startsWith('sk_live_') });
+  if (!businessComplete(inst.business)) console.warn('BUSINESS_NAME, BUSINESS_EMAIL, BUSINESS_ADDRESS and BUSINESS_STATE are not all set: your legal pages show gaps' + (key.startsWith('sk_live_') ? ', and payments are OFF until you set them.' : '.'));
   if (!stripe) console.warn('STRIPE_SECRET_KEY is not set: gifts are disabled until you add it.');
   else if (!process.env.STRIPE_WEBHOOK_SECRET) console.warn('STRIPE_WEBHOOK_SECRET is not set: payments will not be confirmed, so no gift will ever count.');
   if (!process.env.ADMIN_PASSWORD) console.warn('ADMIN_PASSWORD is not set: /admin is off, so new wants cannot be approved (unless AUTO_APPROVE=1).');

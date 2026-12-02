@@ -66,3 +66,14 @@ signing secret), update both in Render, and make a real $1 test gift to yourself
 
 Pictures need a disk, which free Render services do not have. On a paid Render instance, add a
 disk, set `PHOTOS=1` and `DATA_DIR` to the disk's mount path, and redeploy.
+
+## Step 8: Your business details (required before you take real money)
+
+In Render, open your service, then **Environment**, and add these four values:
+
+- `BUSINESS_NAME`: the legal name of your business or yourself.
+- `BUSINESS_EMAIL`: an inbox you check. People use it for refunds, privacy requests and reports.
+- `BUSINESS_ADDRESS`: a mailing address you are happy to publish. A PO box or registered agent address works.
+- `BUSINESS_STATE`: the state whose law governs your Terms, for example `Texas`.
+
+Save, and Render redeploys. Then open `/privacy`, `/terms`, `/refunds` and `/cookies` on your site and check your details appear. Read `LEGAL-CHECKLIST.md` before you switch to live Stripe keys.

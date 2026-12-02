@@ -31,3 +31,13 @@ services:
         sync: false
       - key: STRIPE_WEBHOOK_SECRET
         sync: false
+      # Your business details. They appear on the legal pages and in the footer.
+      # With a live Stripe key, payments stay OFF until all four are set.
+      - key: BUSINESS_NAME
+        sync: false
+      - key: BUSINESS_EMAIL
+        sync: false
+      - key: BUSINESS_ADDRESS
+        sync: false
+      - key: BUSINESS_STATE
+        sync: false

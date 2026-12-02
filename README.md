@@ -65,3 +65,13 @@ ad network's domains to `script-src`, `img-src` and `connect-src`, or set `DISAB
   fully cover those.
 - **Terms, privacy policy, refund policy and taxes.** Add them.
 - **Moderation.** Keep AUTO_APPROVE off and check `/admin` regularly.
+
+## Getting the money to people (fulfillment)
+
+Whim does not send cash to anyone. Gifts land in your Stripe account. When a want is fully funded:
+
+1. Open `/admin`. The want appears under **Ready to buy** with the person's private shipping address and email.
+2. Buy the item and ship it to that address (or send a gift card for the amount).
+3. Press **Mark as bought**. The listing on the site changes to **BOUGHT**.
+
+Contact info and addresses are stored privately and are never returned by the public API.
