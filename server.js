@@ -80,6 +80,7 @@ function createApp(opts) {
     business: { name: (process.env.BUSINESS_NAME || '').trim(), email: (process.env.BUSINESS_EMAIL || '').trim(), address: (process.env.BUSINESS_ADDRESS || '').trim(), state: (process.env.BUSINESS_STATE || '').trim() },
     requireBusiness: false,
     feePercent: process.env.FEE_PERCENT != null && process.env.FEE_PERCENT !== '' ? Number(process.env.FEE_PERCENT) : 2.9,
+    maxPrice: Math.max(5, Math.floor(Number(process.env.MAX_PRICE) || 2000)),
     servicePercent: process.env.SERVICE_FEE_PERCENT != null && process.env.SERVICE_FEE_PERCENT !== '' ? Math.max(0, Number(process.env.SERVICE_FEE_PERCENT) || 0) : 3,
     serviceFixed: process.env.SERVICE_FEE_FIXED != null && process.env.SERVICE_FEE_FIXED !== '' ? Math.max(0, Number(process.env.SERVICE_FEE_FIXED) || 0) : 0.2,
     feeFixed: process.env.FEE_FIXED != null && process.env.FEE_FIXED !== '' ? Number(process.env.FEE_FIXED) : 0.3,
@@ -119,6 +120,8 @@ function createApp(opts) {
   for (const col of ['consent_at INTEGER NOT NULL DEFAULT 0', 'service_fee INTEGER NOT NULL DEFAULT 0']) {
     try { await db.execute('ALTER TABLE gifts ADD COLUMN ' + col); } catch (e) { /* already there */ }
   }
+  /* we no longer ask for a postal address, so remove any that were collected earlier */
+  try { await db.execute("UPDATE wants SET ship='' WHERE ship <> ''"); } catch (e) { /* ignore */ }
   })();
 
   const stripe = o.stripe;
@@ -127,7 +130,7 @@ function createApp(opts) {
   if (o.trustProxy) app.set('trust proxy', 1);
 
   const indexHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8')
-    .replace('<!--WHIM_CONFIG-->', '<script>window.WHIM_CONFIG=' + JSON.stringify({ mode: 'live', provider: 'Stripe', feePercent: o.feePercent, feeFixed: o.feeFixed, serviceFeePercent: o.servicePercent, serviceFeeFixed: o.serviceFixed, photos: o.photos, business: { name: o.business.name, email: o.business.email, address: o.business.address } }).replace(/</g, '\\u003c') + ';</script>');
+    .replace('<!--WHIM_CONFIG-->', '<script>window.WHIM_CONFIG=' + JSON.stringify({ mode: 'live', provider: 'Stripe', maxPrice: o.maxPrice, feePercent: o.feePercent, feeFixed: o.feeFixed, serviceFeePercent: o.servicePercent, serviceFeeFixed: o.serviceFixed, photos: o.photos, business: { name: o.business.name, email: o.business.email, address: o.business.address } }).replace(/</g, '\\u003c') + ';</script>');
 
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -222,12 +225,11 @@ function createApp(opts) {
     const b = req.body || {};
     const name = clean(b.name, 24), city = clean(b.city, 30), short = clean(b.short, 22), story = clean(b.story, 220);
     const price = Number(b.price), cat = String(b.cat || '');
-    const contact = clean(b.contact, 80), ship = clean(b.ship, 200), alt = clean(b.alt, 120);
+    const contact = clean(b.contact, 80), alt = clean(b.alt, 120);
     if (b.agree !== true) return res.status(400).json({ error: 'Please agree to the Terms and Privacy Policy to post a want.' });
     if (!/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/.test(contact)) return res.status(400).json({ error: 'Enter an email address we can reach you at.' });
-    if (ship.length < 10) return res.status(400).json({ error: 'Enter the address where we should send your want.' });
     if (!name || !short || !story) return res.status(400).json({ error: 'Fill in your name, the want and your pitch.' });
-    if (!Number.isInteger(price) || price < 5 || price > 500000) return res.status(400).json({ error: 'Enter a price between $5 and $500,000.' });
+    if (!Number.isInteger(price) || price < 5 || price > o.maxPrice) return res.status(400).json({ error: 'Enter a price between $5 and $' + o.maxPrice.toLocaleString('en-US') + '.' });
     if (!CATS.includes(cat)) return res.status(400).json({ error: 'Pick a category from the list.' });
     if ([name, city, short, story, alt].some(hasLink)) return res.status(400).json({ error: 'Please leave links out of your pitch. Put the product link in the link box instead.' });
     const link = cleanLink(b.link);
@@ -247,7 +249,7 @@ function createApp(opts) {
     }
     const status = o.autoApprove ? 'approved' : 'pending';
     await run('INSERT INTO wants (id, short, price, cat, tone, wanter, city, title, story, img, status, created, contact, ship, img_alt, consent_at, link) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      [id, short, price, cat, tone, name, city, 'I want a ' + short, story, img, status, Date.now(), contact, ship, img ? alt : '', Date.now(), link]);
+      [id, short, price, cat, tone, name, city, 'I want a ' + short, story, img, status, Date.now(), contact, '', img ? alt : '', Date.now(), link]);
     res.json({ ok: true, id, status });
   }));
 
@@ -319,18 +321,18 @@ function createApp(opts) {
     const card = (w, actions, showPrivate) => '<div class="c">' + (w.img ? '<img src="' + escHtml(w.img) + '" alt="">' : '') +
       '<div><b>' + escHtml(w.short) + '</b> &middot; $' + w.price + ' &middot; ' + escHtml(w.cat) + ' &middot; raised $' + Number(w.raised) + '<br>' + escHtml(w.wanter) + ', ' + escHtml(w.city) + '<br><i>' + escHtml(w.story) + '</i><br>' +
       (cleanLink(w.link) ? '<b>Item link:</b> <a href="' + escHtml(cleanLink(w.link)) + '" target="_blank" rel="noopener noreferrer nofollow">' + escHtml(new URL(cleanLink(w.link)).hostname) + '</a> <small>(check that the price matches)</small><br>' : '') +
-      (showPrivate ? '<div class="pv"><b>Send to:</b> ' + (w.ship ? escHtml(w.ship) : '<em>no address on file</em>') + '<br><b>Email:</b> ' + (w.contact ? escHtml(w.contact) : '<em>none on file</em>') + '</div>' : '') +
+      (showPrivate ? '<div class="pv"><b>Send the gift card to this email:</b> ' + (w.contact ? escHtml(w.contact) : '<em>none on file</em>') + '</div>' : '') +
       actions + '</div></div>';
     res.type('html').send('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Whim Gifts admin</title>' +
       '<style>body{font:16px system-ui;max-width:860px;margin:24px auto;padding:0 16px}.c{display:flex;gap:12px;border:1px solid #ccc;border-radius:10px;padding:12px;margin:10px 0}.c img{width:140px;height:105px;object-fit:cover;border-radius:8px}button{padding:6px 12px;border-radius:8px;border:1px solid #333;background:#fff;cursor:pointer;margin-top:6px}.ok{background:#17583f;color:#fff}.no{background:#e5432a;color:#fff;border-color:#e5432a}td,th{padding:4px 10px;text-align:left;border-bottom:1px solid #eee}.warn{background:#ffe1dc;border:2px solid #e5432a;border-radius:10px;padding:10px 14px}.pv{background:#fff8d6;border-radius:8px;padding:8px 10px;margin:8px 0}.buy{border-color:#17583f;border-width:2px}</style>' +
       '<h1>Whim Gifts admin</h1>' +
       (businessComplete(o.business) ? '' : '<p class="warn"><b>Legal pages are incomplete.</b> Set BUSINESS_NAME, BUSINESS_EMAIL and BUSINESS_STATE in Render (Environment). BUSINESS_ADDRESS is optional. With a live Stripe key, payments stay off until you do.</p>') +
-      '<h2>Ready to buy (' + toBuy.length + ')</h2><p>These are fully funded. Buy the item, ship it to the address shown, then press "Mark as bought". The address is deleted from the database when you do, so copy it first.</p>' +
-      (toBuy.map((w) => card(w, btn('bought', w.id, 'Mark as bought', 'ok'), true).replace('class="c"', 'class="c buy"')).join('') || '<p>Nothing is fully funded yet.</p>') +
+      '<h2>Ready to buy (' + toBuy.length + ')</h2><p>These are fully funded. Buy an e-gift card for the store in the item link, for the full price shown (the card can be sent to the email below), then press "Mark gift card sent".</p>' +
+      (toBuy.map((w) => card(w, btn('bought', w.id, 'Mark gift card sent', 'ok'), true).replace('class="c"', 'class="c buy"')).join('') || '<p>Nothing is fully funded yet.</p>') +
       '<h2>Waiting for approval (' + pending.length + ')</h2>' +
       (pending.map((w) => card(w, btn('approve', w.id, 'Approve', 'ok') + ' ' + btn('reject', w.id, 'Reject', 'no'), true)).join('') || '<p>Nothing waiting.</p>') +
       '<h2>Still raising (' + open.length + ')</h2><p>If you take down a want that already has paid gifts, refund those gifts in Stripe. See your Refund Policy.</p>' + (open.map((w) => card(w, btn('remove', w.id, 'Take down', 'no') + ' ' + btn('erase', w.id, 'Erase personal info', 'no'), false)).join('') || '<p>None yet.</p>') +
-      '<h2>Bought and shipped (' + bought.length + ')</h2>' + (bought.map((w) => card(w, btn('unbought', w.id, 'Undo (the address is not restored)', 'no') + ' ' + btn('erase', w.id, 'Erase personal info', 'no'), false)).join('') || '<p>None yet.</p>') +
+      '<h2>Gift card sent (' + bought.length + ')</h2>' + (bought.map((w) => card(w, btn('unbought', w.id, 'Undo', 'no') + ' ' + btn('erase', w.id, 'Erase personal info', 'no'), false)).join('') || '<p>None yet.</p>') +
       '<h2>Recent paid gifts</h2><p>Whim service fees collected on paid gifts (before any refunds you make in Stripe): <b>$' + (Number(((await get("SELECT COALESCE(SUM(service_fee),0) AS s FROM gifts WHERE status='paid'")) || {}).s || 0) / 100).toFixed(2) + '</b></p><table><tr><th>Who</th><th>Amount</th><th>Want</th><th>Note</th><th></th></tr>' +
       gifts.map((g) => '<tr><td>' + escHtml(g.patron) + (g.anon ? ' (anon)' : '') + '</td><td>$' + g.amount + '</td><td>' + escHtml(g.short) + '</td><td>' + escHtml(g.note) + '</td><td>' + btn('hide', g.id, 'Hide', 'no') + ' ' + btn('anon', g.id, 'Make anonymous', 'no') + '</td></tr>').join('') + '</table>');
   }));
