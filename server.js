@@ -126,6 +126,7 @@ function createApp(opts) {
       note TEXT NOT NULL DEFAULT '', fee INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', session_id TEXT, payment_intent TEXT,
       created INTEGER NOT NULL, paid_at INTEGER
     );
+    CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, want_id TEXT NOT NULL, reason TEXT NOT NULL, created INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS gifts_want ON gifts(want_id, status);
     CREATE INDEX IF NOT EXISTS gifts_pi ON gifts(payment_intent);
   `);
@@ -148,11 +149,11 @@ function createApp(opts) {
 
   const pinTotal = o.pinPrice > 0 ? o.pinPrice * 100 + feeCents(o.pinPrice, o.feePercent, o.feeFixed) : 0;
   const baseHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8')
-    .replace('<!--WHIM_CONFIG-->', '<script>window.WHIM_CONFIG=' + JSON.stringify({ mode: 'live', provider: 'Stripe', baseUrl: o.baseUrl, maxPrice: o.maxPrice, fundingDays: o.fundingDays, pinEnabled: !!(stripe0 && pinTotal), pinPrice: o.pinPrice, pinDays: o.pinDays, pinTotalCents: pinTotal, feePercent: o.feePercent, feeFixed: o.feeFixed, serviceFeePercent: o.servicePercent, serviceFeeFixed: o.serviceFixed, photos: o.photos, business: { name: o.business.name, email: o.business.email, address: o.business.address } }).replace(/</g, '\\u003c') + ';</script>');
+    .replace('<!--WHIM_CONFIG-->', '<script>window.WHIM_CONFIG=' + JSON.stringify({ mode: 'live', provider: 'Stripe', baseUrl: o.baseUrl, maxPrice: o.maxPrice, fundingDays: o.fundingDays, pinEnabled: !!(stripe0 && pinTotal), pinPrice: o.pinPrice, pinDays: o.pinDays, pinTotalCents: pinTotal, feePercent: o.feePercent, feeFixed: o.feeFixed, serviceFeePercent: o.servicePercent, serviceFeeFixed: o.serviceFixed, photos: o.photos, business: { name: o.business.name, address: o.business.address } }).replace(/</g, '\\u003c') + ';</script>');
   /* link-preview tags: the default ones, or ones for a single want when someone shares /?want=ID */
   const metaTags = (title, desc, url) => '<meta property="og:type" content="website"><meta property="og:site_name" content="Whim Gifts">' +
     '<meta property="og:title" content="' + escHtml(title) + '"><meta property="og:description" content="' + escHtml(desc) + '"><meta property="og:url" content="' + escHtml(url) + '">' +
-    '<meta name="twitter:card" content="summary"><meta name="twitter:title" content="' + escHtml(title) + '"><meta name="twitter:description" content="' + escHtml(desc) + '">';
+    '<meta property="og:image" content="' + escHtml(o.baseUrl) + '/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="' + escHtml(o.baseUrl) + '/og.png"><meta name="twitter:title" content="' + escHtml(title) + '"><meta name="twitter:description" content="' + escHtml(desc) + '">';
   const DEF_TITLE = 'Whim Gifts: fund the things nobody needs', DEF_DESC = 'Post what you want, or chip in toward something someone else wants. Gifts from $1.';
   const indexHtml = baseHtml.replace('<!--WHIM_META-->', metaTags(DEF_TITLE, DEF_DESC, o.baseUrl + '/'));
 
@@ -161,7 +162,7 @@ function createApp(opts) {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), interest-cohort=()');
-    if (o.trustProxy) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+    if (o.trustProxy) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     if (o.csp) {
       res.setHeader('Content-Security-Policy',
         "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
@@ -262,6 +263,38 @@ function createApp(opts) {
     }
     res.type('html').send(indexHtml);
   }));
+  /* one plain page per want, with its own address and description. It works without JavaScript. */
+  app.get('/want/:id', ah(async (req, res) => {
+    const id = String(req.params.id || '');
+    const w = /^[A-Za-z0-9-]{8,40}$/.test(id) ? await get("SELECT id, short, price, cat, wanter, city, title, story, link, approved_at, fulfilled, (SELECT COALESCE(SUM(amount),0) FROM gifts WHERE want_id = wants.id AND status='paid') AS raised FROM wants WHERE id = ? AND status='approved'", [id]) : null;
+    if (!w) return res.status(404).type('text').send('Not found');
+    const raised = Number(w.raised), pct = Math.min(100, Math.round(raised / w.price * 100));
+    const left = Math.ceil((Number(w.approved_at) + DAY_MS * o.fundingDays - Date.now()) / DAY_MS);
+    const status = w.fulfilled ? 'Gift card sent.' : raised >= w.price ? 'Fully funded.' : left > 0 ? left + (left === 1 ? ' day' : ' days') + ' left.' : 'The funding time is up.';
+    const link = cleanLink(w.link), host = link ? new URL(link).hostname.replace(/^www\./, '') : '';
+    const url = o.baseUrl + '/want/' + encodeURIComponent(w.id);
+    const title = w.wanter + ' wants a ' + w.short + ' | Whim Gifts';
+    const desc = '$' + raised + ' of $' + w.price + ' funded toward ' + w.wanter + "'s " + w.short + '. Chip in from $1.';
+    const b = o.business || {};
+    res.type('html').send('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + escHtml(title) + '</title>' +
+      '<meta name="description" content="' + escHtml(desc) + '"><link rel="canonical" href="' + escHtml(url) + '">' + metaTags(title, desc, url) +
+      '<style>body{margin:0;background:#F1F4F2;color:#0D2A1F;font:18px/1.6 "DM Sans",system-ui,sans-serif}.w{max-width:720px;margin:0 auto;padding:0 20px}header{border-bottom:2px solid #0D2A1F;padding:18px 0}.brand{font:800 30px "Arial Black",system-ui,sans-serif;letter-spacing:-.04em;color:#0D2A1F;text-decoration:none}h1{font:800 clamp(32px,6vw,48px)/1.05 "Arial Black",system-ui,sans-serif;letter-spacing:-.04em;margin:32px 0 8px}.m{color:#4B6657}.bar{height:14px;border-radius:99px;background:rgba(13,42,31,.14);overflow:hidden;margin:18px 0 8px}.bar span{display:block;height:100%;background:#17583F}.btn{display:inline-block;background:#0D2A1F;color:#fff;font-weight:700;text-decoration:none;border-radius:999px;padding:12px 24px;margin:12px 0}a{color:#0D2A1F}footer{border-top:2px solid #0D2A1F;margin-top:40px;padding:20px 0 40px;font-size:15px;color:#4B6657}</style></head><body>' +
+      '<header><div class="w"><a class="brand" href="/">whim<span style="color:#17583F">gifts</span></a></div></header><main class="w">' +
+      '<h1>' + escHtml(w.wanter) + ' wants a ' + escHtml(w.short) + '</h1><p class="m">' + escHtml(w.cat) + (w.city ? ', ' + escHtml(w.city) : '') + '</p>' +
+      '<p>' + escHtml(w.story) + '</p>' +
+      '<p><strong>Price: $' + w.price + '.</strong> Raised so far: <strong>$' + raised + '</strong> (' + pct + '%). ' + escHtml(status) + '</p><div class="bar"><span style="width:' + pct + '%"></span></div>' +
+      (link ? '<p><a href="' + escHtml(link) + '" target="_blank" rel="noopener noreferrer nofollow ugc">See the item on ' + escHtml(host) + '</a></p>' : '') +
+      '<p><a class="btn" href="/?want=' + encodeURIComponent(w.id) + '">Give to this want</a></p>' +
+      '<h2>How it works</h2><p>Gifts are paid to Whim Gifts, not to ' + escHtml(w.wanter) + '. When this want is fully funded, Whim buys a gift card for the store in the item link and emails it to ' + escHtml(w.wanter) + '. If it is not fully funded within ' + o.fundingDays + ' days, Whim emails a gift card for the amount raised. Whim does not pay out cash. Whim Gifts is not a charity, and gifts are not tax-deductible.</p>' +
+      '</main><footer><div class="w"><a href="/terms">Terms</a> &middot; <a href="/privacy">Privacy Policy</a> &middot; <a href="/refunds">Refund Policy</a>' + (b.name ? '<br>' + escHtml(b.name) : '') + '</div></footer></body></html>');
+  }));
+  app.get('/sitemap.xml', ah(async (req, res) => {
+    const ws = await all("SELECT id FROM wants WHERE status='approved' ORDER BY created DESC LIMIT 5000");
+    const urls = ['/', '/terms', '/privacy', '/refunds', '/cookies'].concat(ws.map((w) => '/want/' + encodeURIComponent(w.id)));
+    res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls.map((u) => '<url><loc>' + escHtml(o.baseUrl + u) + '</loc></url>').join('') + '</urlset>');
+  }));
+  app.get('/robots.txt', (req, res) => res.type('text').send('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nSitemap: ' + o.baseUrl + '/sitemap.xml\n'));
+  app.get('/og.png', (req, res) => res.sendFile(path.join(__dirname, 'public', 'og.png'), { maxAge: '7d' }));
   app.use('/fonts', express.static(path.join(__dirname, 'public', 'fonts'), { maxAge: '30d', index: false, dotfiles: 'ignore' }));
   for (const slug of ['privacy', 'terms', 'cookies', 'refunds']) {
     app.get('/' + slug, (req, res) => res.type('html').send(renderLegal(slug, o.business, { servicePercent: o.servicePercent, serviceFixed: o.serviceFixed, fundingDays: o.fundingDays, pinPrice: stripe0 ? o.pinPrice : 0, pinDays: o.pinDays })));
@@ -284,6 +317,15 @@ function createApp(opts) {
     res.set('Cache-Control', 'no-store').json({ wants, gifts });
   }));
 
+  app.post('/api/report', limit('report', 5, 3600000), express.json({ limit: '5kb' }), ah(async (req, res) => {
+    const b = req.body || {};
+    const w = await get("SELECT id FROM wants WHERE id = ? AND status='approved'", [String(b.wantId || '')]);
+    const reason = clean(b.reason, 300);
+    if (!w) return res.status(404).json({ error: 'That listing could not be found.' });
+    if (reason.length < 5) return res.status(400).json({ error: 'Tell us briefly what is wrong with the listing.' });
+    await run('INSERT INTO reports (id, want_id, reason, created) VALUES (?,?,?,?)', [crypto.randomUUID(), w.id, reason, Date.now()]);
+    res.json({ ok: true });
+  }));
   app.post('/api/wants', limit('wants', 5, 3600000), express.json({ limit: '1.5mb' }), ah(async (req, res) => {
     const b = req.body || {};
     const name = clean(b.name, 24), city = clean(b.city, 30), short = clean(b.short, 22), story = clean(b.story, 220);
@@ -398,6 +440,7 @@ function createApp(opts) {
     '<form method="post" action="/admin/' + action + '/' + escHtml(id) + '" style="display:inline"><input type="hidden" name="t" value="' + sign(id, action) + '"><button class="' + cls + '">' + label + '</button></form>';
 
   app.get('/admin', auth, ah(async (req, res) => {
+    const reports = await all('SELECT r.id, r.want_id, r.reason, r.created, w.short FROM reports r LEFT JOIN wants w ON w.id = r.want_id WHERE r.done = 0 ORDER BY r.created DESC LIMIT 100');
     const money = "COALESCE((SELECT SUM(amount) FROM gifts WHERE want_id = wants.id AND status='paid'), 0) AS raised";
     const pending = await all("SELECT *, " + money + " FROM wants WHERE status='pending' ORDER BY created");
     const live = await all("SELECT *, " + money + " FROM wants WHERE status='approved' ORDER BY created DESC");
@@ -430,6 +473,7 @@ function createApp(opts) {
       (sendPartial.map((w) => card(w, btn('bought', w.id, 'Mark gift card sent', 'ok'), true, '<b>gift card: $' + raisedN(w) + '</b>, ended ' + Math.floor((now - endsAt(w)) / DAY_MS) + ' days ago').replace('class="c"', 'class="c buy"')).join('') || '<p>None.</p>') +
       '<h2>Ended with no gifts (' + endedEmpty.length + ')</h2><p>Nothing was raised, so there is nothing to send. Take these down to clear them.</p>' +
       (endedEmpty.map((w) => card(w, btn('remove', w.id, 'Take down', 'no') + ' ' + btn('erase', w.id, 'Erase personal info', 'no'), false)).join('') || '<p>None.</p>') +
+      '<h2>Reported listings (' + reports.length + ')</h2>' + (reports.map((r) => '<div class="c"><b>' + escHtml(r.short || '(removed)') + '</b> reported ' + new Date(Number(r.created)).toISOString().slice(0, 10) + ': ' + escHtml(r.reason) + '<br>' + (r.short ? btn('remove', r.want_id, 'Take the want down', 'no') + ' ' : '') + btn('dismiss', r.id, 'Dismiss report', 'ok') + '</div>').join('') || '<p>None.</p>') +
       '<h2>Waiting for approval (' + pending.length + ')</h2>' +
       (pending.map((w) => card(w, btn('approve', w.id, 'Approve', 'ok') + ' ' + btn('reject', w.id, 'Reject', 'no'), true, Number(w.pin_paid) > 0 ? '<b>paid $' + (Number(w.pin_total) / 100).toFixed(2) + ' to be pinned for ' + o.pinDays + ' days (starts when you approve; if you reject, refund it in Stripe)</b>' : '')).join('') || '<p>Nothing waiting.</p>') +
       '<h2>Still raising (' + open.length + ')</h2><p>If you take down a want that already has paid gifts, refund those gifts in Stripe. See your Refund Policy.</p>' + (open.map((w) => card(w, btn('remove', w.id, 'Take down', 'no') + ' ' + btn('erase', w.id, 'Erase personal info', 'no'), false, daysLeft(w) + ' day' + (daysLeft(w) === 1 ? '' : 's') + ' left')).join('') || '<p>None yet.</p>') +
@@ -440,7 +484,7 @@ function createApp(opts) {
 
   app.post('/admin/:action/:id', auth, express.urlencoded({ extended: false, limit: '5kb' }), ah(async (req, res) => {
     const { action, id } = req.params;
-    if (!['approve', 'reject', 'remove', 'hide', 'bought', 'unbought', 'erase', 'anon'].includes(action) || !same(req.body && req.body.t || '', sign(id, action))) return res.status(400).send('Bad request');
+    if (!['approve', 'reject', 'remove', 'hide', 'bought', 'unbought', 'erase', 'anon', 'dismiss'].includes(action) || !same(req.body && req.body.t || '', sign(id, action))) return res.status(400).send('Bad request');
     if (action === 'approve') {
       await run("UPDATE wants SET status='approved', approved_at=? WHERE id=? AND status='pending'", [Date.now(), id]);
       await run("UPDATE wants SET pin_until=? WHERE id=? AND status='approved' AND pin_paid > 0 AND pin_until=0", [Date.now() + DAY_MS * o.pinDays, id]);
@@ -454,6 +498,8 @@ function createApp(opts) {
     if (action === 'anon') await run("UPDATE gifts SET patron='Anonymous Legend', anon=1, note='' WHERE id=?", [id]);
     if (action === 'bought') await run("UPDATE wants SET fulfilled=?, ship='' WHERE id=? AND status='approved' AND fulfilled=0 AND (SELECT COALESCE(SUM(amount),0) FROM gifts WHERE want_id=wants.id AND status='paid') > 0 AND ((SELECT COALESCE(SUM(amount),0) FROM gifts WHERE want_id=wants.id AND status='paid') >= price OR approved_at + ? <= ?)", [Date.now(), id, DAY_MS * o.fundingDays, Date.now()]);
     if (action === 'unbought') await run("UPDATE wants SET fulfilled=0 WHERE id=?", [id]);
+    if (action === 'dismiss') await run('UPDATE reports SET done=1 WHERE id=?', [id]);
+    if (action === 'remove') await run("UPDATE reports SET done=1 WHERE want_id=?", [id]);
     if (action === 'hide') await run("UPDATE gifts SET status='hidden' WHERE id=? AND status='paid'", [id]);
     if (action === 'reject') {
       const w = await get('SELECT img FROM wants WHERE id=?', [id]);
