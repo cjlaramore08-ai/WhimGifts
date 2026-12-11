@@ -130,6 +130,8 @@ function createApp(opts) {
       created INTEGER NOT NULL, paid_at INTEGER
     );
     CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, want_id TEXT NOT NULL, reason TEXT NOT NULL, created INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS visit_days (day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS visit_hashes (day TEXT NOT NULL, h TEXT NOT NULL, PRIMARY KEY (day, h));
     CREATE INDEX IF NOT EXISTS gifts_want ON gifts(want_id, status);
     CREATE INDEX IF NOT EXISTS gifts_pi ON gifts(payment_intent);
   `);
@@ -180,8 +182,23 @@ function createApp(opts) {
 
   /* ---------- tiny in-memory rate limiter ---------- */
   const hits = new Map();
+  /* Behind Cloudflare every visitor would look like one of its servers, so use the address it passes along. */
+  const clientIp = (req) => { const h = req.headers['cf-connecting-ip']; return (o.trustProxy && typeof h === 'string' && require('net').isIP(h.trim())) ? h.trim() : req.ip; };
+  /* Counts different visitors per day without cookies. Only a one-way code is kept, and it is thrown away the next day. */
+  const visitSalt = crypto.createHash('sha256').update('whim-visits:' + (o.adminPassword || '') + ':' + (o.dataDir || '')).digest('hex');
+  let lastPurge = '';
+  const countVisit = (req) => {
+    const ua = String(req.headers['user-agent'] || '');
+    if (req.headers.dnt === '1' || req.headers['sec-gpc'] === '1' || !ua || /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|monitor|uptime|curl|wget|python|node-fetch|headless/i.test(ua)) return;
+    const day = new Date().toISOString().slice(0, 10);
+    const h = crypto.createHash('sha256').update(visitSalt + day + clientIp(req) + ua).digest('hex').slice(0, 20);
+    run('INSERT OR IGNORE INTO visit_hashes (day, h) VALUES (?, ?)', [day, h]).then(async (r) => {
+      if (r && r.rowsAffected > 0) await run('INSERT INTO visit_days (day, n) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET n = n + 1', [day]);
+      if (lastPurge !== day) { lastPurge = day; await run('DELETE FROM visit_hashes WHERE day < ?', [day]); }
+    }).catch(() => {});
+  };
   const limit = (name, max, windowMs) => (req, res, next) => {
-    const key = name + ':' + req.ip, t = Date.now();
+    const key = name + ':' + clientIp(req), t = Date.now();
     const arr = (hits.get(key) || []).filter((x) => t - x < windowMs);
     if (arr.length >= max) return res.status(429).json({ error: 'Too many requests. Wait a bit and try again.' });
     arr.push(t); hits.set(key, arr); next();
@@ -256,6 +273,7 @@ function createApp(opts) {
 
   /* ---------- public pages and uploads ---------- */
   app.get(['/', '/index.html'], ah(async (req, res) => {
+    countVisit(req);
     const id = String(req.query.want || '');
     if (/^[A-Za-z0-9-]{8,40}$/.test(id)) {
       const w = await get("SELECT short, wanter, price, (SELECT COALESCE(SUM(amount),0) FROM gifts WHERE want_id = wants.id AND status='paid') AS raised FROM wants WHERE id = ? AND status='approved'", [id]);
@@ -269,6 +287,7 @@ function createApp(opts) {
   }));
   /* one plain page per want, with its own address and description. It works without JavaScript. */
   app.get('/want/:id', ah(async (req, res) => {
+    countVisit(req);
     const id = String(req.params.id || '');
     const w = /^[A-Za-z0-9-]{8,40}$/.test(id) ? await get("SELECT id, short, price, cat, wanter, city, title, story, link, pic_url, approved_at, fulfilled, (SELECT COALESCE(SUM(amount),0) FROM gifts WHERE want_id = wants.id AND status='paid') AS raised FROM wants WHERE id = ? AND status='approved'", [id]) : null;
     if (!w) return res.status(404).type('text').send('Not found');
@@ -476,6 +495,10 @@ function createApp(opts) {
     '<form method="post" action="/admin/' + action + '/' + escHtml(id) + '" style="display:inline"><input type="hidden" name="t" value="' + sign(id, action) + '"><button class="' + cls + '">' + label + '</button></form>';
 
   app.get('/admin', auth, ah(async (req, res) => {
+    const vd = await all('SELECT day, n FROM visit_days ORDER BY day DESC LIMIT 400');
+    const vsum = (k) => vd.slice(0, k).reduce((a, r) => a + Number(r.n), 0), vtoday = new Date().toISOString().slice(0, 10);
+    const visitsHtml = '<h2>Visitors</h2><p>Different people who opened the site: <b>' + (vd[0] && vd[0].day === vtoday ? vd[0].n : 0) + '</b> today, <b>' + vsum(7) + '</b> over the last 7 days, <b>' + vsum(30) + '</b> over the last 30 days. <small>Counted without cookies, by UTC day. Someone who visits on two days counts twice, and people with Do Not Track on or known bots are not counted.</small></p>' +
+      (vd.length ? '<table><tr><th>Day</th><th>Visitors</th></tr>' + vd.slice(0, 14).map((r) => '<tr><td>' + escHtml(r.day) + '</td><td>' + Number(r.n) + '</td></tr>').join('') + '</table>' : '<p>No visits counted yet.</p>');
     const reports = await all('SELECT r.id, r.want_id, r.reason, r.created, w.short FROM reports r LEFT JOIN wants w ON w.id = r.want_id WHERE r.done = 0 ORDER BY r.created DESC LIMIT 100');
     const money = "COALESCE((SELECT SUM(amount) FROM gifts WHERE want_id = wants.id AND status='paid'), 0) AS raised";
     const pending = await all("SELECT *, " + money + " FROM wants WHERE status='pending' ORDER BY created");
@@ -511,6 +534,7 @@ function createApp(opts) {
       (sendPartial.map((w) => card(w, btn('bought', w.id, 'Mark gift card sent', 'ok'), true, '<b>gift card: $' + raisedN(w) + '</b>, ended ' + Math.floor((now - endsAt(w)) / DAY_MS) + ' days ago').replace('class="c"', 'class="c buy"')).join('') || '<p>None.</p>') +
       '<h2>Ended with no gifts (' + endedEmpty.length + ')</h2><p>Nothing was raised, so there is nothing to send. Take these down to clear them.</p>' +
       (endedEmpty.map((w) => card(w, btn('remove', w.id, 'Take down', 'no') + ' ' + btn('erase', w.id, 'Erase personal info', 'no'), false)).join('') || '<p>None.</p>') +
+      visitsHtml +
       '<h2>Reported listings (' + reports.length + ')</h2>' + (reports.map((r) => '<div class="c"><b>' + escHtml(r.short || '(removed)') + '</b> reported ' + new Date(Number(r.created)).toISOString().slice(0, 10) + ': ' + escHtml(r.reason) + '<br>' + (r.short ? btn('remove', r.want_id, 'Take the want down', 'no') + ' ' : '') + btn('dismiss', r.id, 'Dismiss report', 'ok') + '</div>').join('') || '<p>None.</p>') +
       '<h2>Waiting for approval (' + pending.length + ')</h2>' +
       (pending.map((w) => card(w, btn('approve', w.id, 'Approve', 'ok') + ' ' + btn('reject', w.id, 'Reject', 'no'), true, Number(w.pin_paid) > 0 ? '<b>paid $' + (Number(w.pin_total) / 100).toFixed(2) + ' to be pinned for ' + o.pinDays + ' days (starts when you approve; if you reject, refund it in Stripe)</b>' : '')).join('') || '<p>Nothing waiting.</p>') +
