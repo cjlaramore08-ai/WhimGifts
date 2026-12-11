@@ -85,6 +85,7 @@ function createApp(opts) {
     adminPassword: process.env.ADMIN_PASSWORD || '',
     autoApprove: process.env.AUTO_APPROVE === '1',
     fetchPics: process.env.WHIM_NO_PICS !== '1',
+    pexelsKey: (process.env.PEXELS_API_KEY || '').trim(),
     photos: process.env.PHOTOS === '1',
     stripe: null,
     webhookSecret: process.env.STRIPE_WEBHOOK_SECRET || '',
@@ -133,7 +134,7 @@ function createApp(opts) {
     CREATE INDEX IF NOT EXISTS gifts_pi ON gifts(payment_intent);
   `);
   /* private fulfillment fields; ALTER fails harmlessly if the column already exists */
-  for (const col of ["contact TEXT NOT NULL DEFAULT ''", "ship TEXT NOT NULL DEFAULT ''", 'fulfilled INTEGER NOT NULL DEFAULT 0', "img_alt TEXT NOT NULL DEFAULT ''", 'consent_at INTEGER NOT NULL DEFAULT 0', "link TEXT NOT NULL DEFAULT ''", 'approved_at INTEGER NOT NULL DEFAULT 0', "pic_url TEXT NOT NULL DEFAULT ''", 'pic_tried INTEGER NOT NULL DEFAULT 0', 'pin_paid INTEGER NOT NULL DEFAULT 0', 'pin_until INTEGER NOT NULL DEFAULT 0', 'pin_total INTEGER NOT NULL DEFAULT 0', "pin_pi TEXT NOT NULL DEFAULT ''"]) {
+  for (const col of ["contact TEXT NOT NULL DEFAULT ''", "ship TEXT NOT NULL DEFAULT ''", 'fulfilled INTEGER NOT NULL DEFAULT 0', "img_alt TEXT NOT NULL DEFAULT ''", 'consent_at INTEGER NOT NULL DEFAULT 0', "link TEXT NOT NULL DEFAULT ''", 'approved_at INTEGER NOT NULL DEFAULT 0', "pic_url TEXT NOT NULL DEFAULT ''", 'pic_tried INTEGER NOT NULL DEFAULT 0', 'pic_stock INTEGER NOT NULL DEFAULT 0', "pic_credit TEXT NOT NULL DEFAULT ''", 'stock_tried INTEGER NOT NULL DEFAULT 0', 'pin_paid INTEGER NOT NULL DEFAULT 0', 'pin_until INTEGER NOT NULL DEFAULT 0', 'pin_total INTEGER NOT NULL DEFAULT 0', "pin_pi TEXT NOT NULL DEFAULT ''"]) {
     try { await db.execute('ALTER TABLE wants ADD COLUMN ' + col); } catch (e) { /* already there */ }
   }
   for (const col of ['consent_at INTEGER NOT NULL DEFAULT 0', 'service_fee INTEGER NOT NULL DEFAULT 0']) {
@@ -151,6 +152,7 @@ function createApp(opts) {
 
   const pinTotal = o.pinPrice > 0 ? o.pinPrice * 100 + feeCents(o.pinPrice, o.feePercent, o.feeFixed) : 0;
   const baseHtml = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8')
+    .replace(/<div class="proto" id="proto">[\s\S]*?<\/div>\n?/, '')
     .replace('<!--WHIM_CONFIG-->', '<script>window.WHIM_CONFIG=' + JSON.stringify({ mode: 'live', provider: 'Stripe', baseUrl: o.baseUrl, maxPrice: o.maxPrice, fundingDays: o.fundingDays, pinEnabled: !!(stripe0 && pinTotal), pinPrice: o.pinPrice, pinDays: o.pinDays, pinTotalCents: pinTotal, feePercent: o.feePercent, feeFixed: o.feeFixed, serviceFeePercent: o.servicePercent, serviceFeeFixed: o.serviceFixed, photos: o.photos, business: { name: o.business.name, address: o.business.address } }).replace(/</g, '\\u003c') + ';</script>');
   /* link-preview tags: the default ones, or ones for a single want when someone shares /?want=ID */
   const metaTags = (title, desc, url) => '<meta property="og:type" content="website"><meta property="og:site_name" content="Whim Gifts">' +
@@ -299,7 +301,7 @@ function createApp(opts) {
   app.get('/og.png', (req, res) => res.sendFile(path.join(__dirname, 'public', 'og.png'), { maxAge: '7d' }));
   app.use('/fonts', express.static(path.join(__dirname, 'public', 'fonts'), { maxAge: '30d', index: false, dotfiles: 'ignore' }));
   for (const slug of ['privacy', 'terms', 'cookies', 'refunds']) {
-    app.get('/' + slug, (req, res) => res.type('html').send(renderLegal(slug, o.business, { servicePercent: o.servicePercent, serviceFixed: o.serviceFixed, fundingDays: o.fundingDays, pinPrice: stripe0 ? o.pinPrice : 0, pinDays: o.pinDays })));
+    app.get('/' + slug, (req, res) => res.type('html').send(renderLegal(slug, o.business, { servicePercent: o.servicePercent, serviceFixed: o.serviceFixed, fundingDays: o.fundingDays, pinPrice: stripe0 ? o.pinPrice : 0, pinDays: o.pinDays, stockPhotos: !!o.pexelsKey })));
   }
   if (o.photos) {
     app.use('/uploads', express.static(path.join(o.dataDir, 'uploads'), {
@@ -308,14 +310,20 @@ function createApp(opts) {
     }));
   }
   /* The store's product photo: we keep only its web address and pass the picture through when someone looks. */
-  const grabPic = async (id, link) => {
+  const grabPic = async (id, link, short) => {
     let url = '';
-    try { url = await pics.findPic(link); } catch (e) { /* the store would not let us look; the listing just has no photo */ }
-    await run('UPDATE wants SET pic_url=?, pic_tried=1 WHERE id=?', [url, id]).catch(() => {});
+    try { url = link ? await pics.findPic(link) : ''; } catch (e) { /* the store would not let us look; the listing just has no photo */ }
+    if (url) { await run("UPDATE wants SET pic_url=?, pic_tried=1, pic_stock=0, pic_credit='' WHERE id=?", [url, id]).catch(() => {}); return; }
+    await run('UPDATE wants SET pic_tried=1 WHERE id=?', [id]).catch(() => {});
+    if (o.pexelsKey && short) {
+      let st = null;
+      try { st = await pics.findStock(short, o.pexelsKey); } catch (e) { /* no example photo this time */ }
+      await run('UPDATE wants SET stock_tried=1' + (st ? ', pic_url=?, pic_stock=1, pic_credit=?' : '') + ' WHERE id=?', st ? [st.url, st.credit, id] : [id]).catch(() => {});
+    }
   };
   if (o.fetchPics) ready.then(async () => {
-    const todo = await all("SELECT id, link FROM wants WHERE pic_tried=0 AND link <> '' AND status IN ('approved','pending') LIMIT 40");
-    for (const w of todo) { await grabPic(w.id, w.link); await new Promise((r) => setTimeout(r, 1500)); }
+    const todo = await all("SELECT id, link, short FROM wants WHERE status IN ('approved','pending') AND pic_url = '' AND ((pic_tried=0 AND link <> '') OR (? <> '' AND stock_tried=0)) LIMIT 40", [o.pexelsKey]);
+    for (const w of todo) { await grabPic(w.id, w.link, w.short); await new Promise((r) => setTimeout(r, 1500)); }
   }).catch(() => {});
   app.get('/img/:id.jpg', limit('img', 240, 60000), ah(async (req, res) => {
     const w = /^[A-Za-z0-9-]{8,40}$/.test(req.params.id) ? await get("SELECT pic_url FROM wants WHERE id = ? AND status='approved'", [req.params.id]) : null;
@@ -335,8 +343,8 @@ function createApp(opts) {
 
   /* ---------- API ---------- */
   app.get('/api/state', ah(async (req, res) => {
-    const wants = await all("SELECT id, short, price, cat, tone, wanter, city, title, story, img, img_alt AS alt, link, created, approved_at + " + DAY_MS * o.fundingDays + " AS ends, CASE WHEN pin_until > " + Date.now() + " THEN 1 ELSE 0 END AS pinned, CASE WHEN fulfilled > 0 THEN 1 ELSE 0 END AS bought, CASE WHEN pic_url <> '' THEN 1 ELSE 0 END AS haspic FROM wants WHERE status='approved' ORDER BY created DESC");
-    wants.forEach((w) => { w.pic = w.haspic ? '/img/' + w.id + '.jpg' : ''; delete w.haspic; });
+    const wants = await all("SELECT id, short, price, cat, tone, wanter, city, title, story, img, img_alt AS alt, link, created, approved_at + " + DAY_MS * o.fundingDays + " AS ends, CASE WHEN pin_until > " + Date.now() + " THEN 1 ELSE 0 END AS pinned, CASE WHEN fulfilled > 0 THEN 1 ELSE 0 END AS bought, CASE WHEN pic_url <> '' THEN 1 ELSE 0 END AS haspic, CASE WHEN pic_url <> '' AND pic_stock = 1 THEN pic_credit ELSE '' END AS credit FROM wants WHERE status='approved' ORDER BY created DESC");
+    wants.forEach((w) => { w.pic = w.haspic ? '/img/' + w.id + '.jpg' : ''; delete w.haspic; try { w.credit = w.credit ? JSON.parse(w.credit) : null; } catch (e) { w.credit = null; } });
     const gifts = (await all(
       "SELECT g.id, g.want_id AS wantId, g.amount, g.patron, g.anon, g.note, g.paid_at AS created FROM gifts g JOIN wants w ON w.id = g.want_id " +
       "WHERE g.status='paid' AND w.status='approved' ORDER BY g.paid_at DESC LIMIT 5000"))
@@ -405,7 +413,7 @@ function createApp(opts) {
         await run('UPDATE wants SET pin_total=0 WHERE id=?', [id]);
       }
     }
-    if (o.fetchPics) setImmediate(() => grabPic(id, link));
+    if (o.fetchPics) setImmediate(() => grabPic(id, link, short));
     res.json({ ok: true, id, status, pinUrl, pinError });
   }));
 
@@ -486,10 +494,12 @@ function createApp(opts) {
       (sendPartial.length ? '<li>' + sendPartial.length + ' ran out of time with gifts: send a gift card for the amount raised (Time is up, below)</li>' : '') +
       (endedEmpty.length ? '<li>' + endedEmpty.length + ' ran out of time with nothing raised: take them down</li>' : '') +
       (pending.length ? '<li>' + pending.length + ' waiting for approval</li>' : '') + '</ul></div>' : '<p>Nothing needs you right now.</p>';
-    const card = (w, actions, showPrivate, note) => '<div class="c">' + (w.img ? '<img src="' + escHtml(w.img) + '" alt="">' : (w.pic_url ? '<img src="/img/' + escHtml(w.id) + '.jpg" alt=""> ' + btn('nopic', w.id, 'Remove photo', 'no') : '')) +
+    const card = (w, actions, showPrivate, note) => '<div class="c">' + (w.img ? '<img src="' + escHtml(w.img) + '" alt="">' : (w.pic_url ? '<img src="/img/' + escHtml(w.id) + '.jpg" alt=""> ' + (w.pic_stock ? '(example photo) ' : '') + btn('nopic', w.id, 'Remove photo', 'no') : '')) +
       '<div><b>' + escHtml(w.short) + '</b> &middot; $' + w.price + ' &middot; ' + escHtml(w.cat) + ' &middot; raised $' + Number(w.raised) + (note ? ' &middot; ' + note : '') + '<br>' + escHtml(w.wanter) + ', ' + escHtml(w.city) + '<br><i>' + escHtml(w.story) + '</i><br>' +
       (cleanLink(w.link) ? '<b>Item link:</b> <a href="' + escHtml(cleanLink(w.link)) + '" target="_blank" rel="noopener noreferrer nofollow">' + escHtml(new URL(cleanLink(w.link)).hostname) + '</a> <small>(check that the price matches)</small><br>' : '') +
       (showPrivate ? '<div class="pv"><b>Send the gift card to this email:</b> ' + (w.contact ? escHtml(w.contact) : '<em>none on file</em>') + '</div>' : '') +
+      '<details style="margin-top:6px"><summary>Edit link, price or pitch</summary><form method="post" action="/admin/edit/' + escHtml(w.id) + '"><input type="hidden" name="t" value="' + sign(w.id, 'edit') + '">' +
+        '<label>Item link <input name="link" value="' + escHtml(w.link || '') + '" style="width:100%"></label><label>Price <input name="price" type="number" value="' + Number(w.price) + '" style="width:7em"></label><label>Pitch <textarea name="story" maxlength="220" style="width:100%">' + escHtml(w.story) + '</textarea></label><button>Save</button></form></details>' +
       actions + '</div></div>';
     res.type('html').send('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Whim Gifts admin</title>' +
       '<style>body{font:16px system-ui;max-width:860px;margin:24px auto;padding:0 16px}.c{display:flex;gap:12px;border:1px solid #ccc;border-radius:10px;padding:12px;margin:10px 0}.c img{width:140px;height:105px;object-fit:cover;border-radius:8px}button{padding:6px 12px;border-radius:8px;border:1px solid #333;background:#fff;cursor:pointer;margin-top:6px}.ok{background:#17583f;color:#fff}.no{background:#e5432a;color:#fff;border-color:#e5432a}td,th{padding:4px 10px;text-align:left;border-bottom:1px solid #eee}.warn{background:#ffe1dc;border:2px solid #e5432a;border-radius:10px;padding:10px 14px}.pv{background:#fff8d6;border-radius:8px;padding:8px 10px;margin:8px 0}.buy{border-color:#17583f;border-width:2px}</style>' +
@@ -512,7 +522,7 @@ function createApp(opts) {
 
   app.post('/admin/:action/:id', auth, express.urlencoded({ extended: false, limit: '5kb' }), ah(async (req, res) => {
     const { action, id } = req.params;
-    if (!['approve', 'reject', 'remove', 'hide', 'bought', 'unbought', 'erase', 'anon', 'dismiss', 'nopic'].includes(action) || !same(req.body && req.body.t || '', sign(id, action))) return res.status(400).send('Bad request');
+    if (!['approve', 'reject', 'remove', 'hide', 'bought', 'unbought', 'erase', 'anon', 'dismiss', 'nopic', 'edit'].includes(action) || !same(req.body && req.body.t || '', sign(id, action))) return res.status(400).send('Bad request');
     if (action === 'approve') {
       await run("UPDATE wants SET status='approved', approved_at=? WHERE id=? AND status='pending'", [Date.now(), id]);
       await run("UPDATE wants SET pin_until=? WHERE id=? AND status='approved' AND pin_paid > 0 AND pin_until=0", [Date.now() + DAY_MS * o.pinDays, id]);
@@ -526,7 +536,18 @@ function createApp(opts) {
     if (action === 'anon') await run("UPDATE gifts SET patron='Anonymous Legend', anon=1, note='' WHERE id=?", [id]);
     if (action === 'bought') await run("UPDATE wants SET fulfilled=?, ship='' WHERE id=? AND status='approved' AND fulfilled=0 AND (SELECT COALESCE(SUM(amount),0) FROM gifts WHERE want_id=wants.id AND status='paid') > 0 AND ((SELECT COALESCE(SUM(amount),0) FROM gifts WHERE want_id=wants.id AND status='paid') >= price OR approved_at + ? <= ?)", [Date.now(), id, DAY_MS * o.fundingDays, Date.now()]);
     if (action === 'unbought') await run("UPDATE wants SET fulfilled=0 WHERE id=?", [id]);
-    if (action === 'nopic') await run("UPDATE wants SET pic_url='', pic_tried=1 WHERE id=?", [id]);
+    if (action === 'edit') {
+      const b = req.body || {};
+      const w = await get("SELECT id, link FROM wants WHERE id=? AND status IN ('pending','approved')", [id]);
+      const link = cleanLink(b.link), price = Math.floor(Number(b.price)), story = clean(b.story, 220);
+      if (w) {
+        if (link && link !== w.link) await run("UPDATE wants SET link=?, pic_url='', pic_tried=0, pic_stock=0, pic_credit='', stock_tried=0 WHERE id=?", [link, id]);
+        if (price >= 5 && price <= o.maxPrice) await run('UPDATE wants SET price=? WHERE id=?', [price, id]);
+        if (story.length >= 3) await run('UPDATE wants SET story=? WHERE id=?', [story, id]);
+        if (link && link !== w.link && o.fetchPics) setImmediate(() => grabPic(id, link, ''));
+      }
+    }
+    if (action === 'nopic') await run("UPDATE wants SET pic_url='', pic_tried=1, stock_tried=1, pic_stock=0, pic_credit='' WHERE id=?", [id]);
     if (action === 'dismiss') await run('UPDATE reports SET done=1 WHERE id=?', [id]);
     if (action === 'remove') await run("UPDATE reports SET done=1 WHERE want_id=?", [id]);
     if (action === 'hide') await run("UPDATE gifts SET status='hidden' WHERE id=? AND status='paid'", [id]);
